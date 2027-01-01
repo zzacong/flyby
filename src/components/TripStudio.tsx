@@ -279,7 +279,7 @@ function TitleField() {
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={blurOnEnterOrEscape}
-            className="studio-compact-title peer block field-sizing-content w-fit max-w-[min(11.8ch,100%)] cursor-text resize-none rounded-[20px] border-2 border-ink bg-cream px-[0.1em] pt-[0.03em] pb-[0.1em] text-[clamp(60px,7vw,112px)] leading-[0.85] font-extrabold tracking-[-0.062em] text-ink caret-coral shadow-stamp-md transition-[background-color,box-shadow,transform] duration-150 placeholder:text-ink/25 hover:-translate-y-0.5 hover:bg-white hover:shadow-stamp-xl focus-visible:-translate-y-0.5 focus-visible:bg-white focus-visible:shadow-stamp-xl focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-coral"
+            className="studio-compact-title peer block field-sizing-content w-fit max-w-[min(11.8ch,100%)] cursor-text resize-none rounded-[20px] border-2 border-ink bg-cream px-[0.1em] pt-[0.04em] pb-[0.08em] text-[clamp(60px,7vw,112px)] leading-[1.1] font-extrabold tracking-[-0.062em] text-ink caret-coral shadow-stamp-md transition-[background-color,box-shadow,transform] duration-150 placeholder:text-ink/25 hover:-translate-y-0.5 hover:bg-white hover:shadow-stamp-xl focus-visible:-translate-y-0.5 focus-visible:bg-white focus-visible:shadow-stamp-xl focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-coral"
           />
           <svg
             aria-hidden
@@ -664,7 +664,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col">
+      <main className="relative z-10 flex flex-1 flex-col pb-8">
         <svg
           aria-hidden
           viewBox="0 0 1440 900"
