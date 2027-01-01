@@ -29,8 +29,8 @@ export const PACE_MULTIPLIERS: Readonly<Record<PaceMode, number>> = {
   cinematic: 1.4,
 };
 
-const INITIAL_STOP_BASE_SEC = 1.2;
-const ARRIVAL_STOP_BASE_SEC = 1.15;
+const INITIAL_STOP_BASE_SEC = 1.0;
+const ARRIVAL_STOP_BASE_SEC = 0.95;
 const SINGLE_STOP_BASE_SEC = 2.5;
 const OUTRO_BASE_SEC = 2.4;
 
@@ -46,7 +46,7 @@ const FLIGHT_ZOOM_BASE = 0.14;
 const FLIGHT_ZOOM_EXTRA = MAX_FLIGHT_CAMERA_DISTANCE - STOP_CAMERA_DISTANCE - FLIGHT_ZOOM_BASE;
 const FLIGHT_ZOOM_REFERENCE_KM = 9000;
 
-const STOP_PUSH_IN = 0.01;
+const STOP_BREATHE_DEPTH = 0.045;
 
 const LEG_ALTITUDE_BASE = 0.04;
 const LEG_ALTITUDE_EXTRA = 0.11;
@@ -83,6 +83,15 @@ export function easeOutCubic(t: number): number {
 export function easeInOutSine(t: number): number {
   const x = clamp(t, 0, 1);
   return (1 - Math.cos(Math.PI * x)) / 2;
+}
+
+function lerpAngleRad(from: number, to: number, t: number): number {
+  const twoPi = Math.PI * 2;
+  let delta = (to - from) % twoPi;
+  if (delta > Math.PI) delta -= twoPi;
+  if (delta < -Math.PI) delta += twoPi;
+  const angle = from + delta * clamp(t, 0, 1);
+  return ((angle % twoPi) + twoPi) % twoPi;
 }
 
 function smoothstep(edge0: number, edge1: number, value: number): number {
@@ -455,17 +464,24 @@ function emptyFrameState(timeline: TripTimeline): TimelineFrameState {
   };
 }
 
-function parkedBearingRad(stops: readonly TripStop[], stopIndex: number): number {
+function parkedBearingRad(stops: readonly TripStop[], stopIndex: number, u: number): number {
   if (stops.length < 2) return 0;
   if (stopIndex <= 0) {
     const from = stops[0];
     const to = stops[1];
-    return from && to ? calculateBearingRad(from, to) : 0;
+    return from && to ? bearingAlongLeg(from, to, 0) : 0;
   }
   const from = stops[stopIndex - 1];
   const to = stops[stopIndex];
   if (!from || !to) return 0;
-  return bearingAlongLeg(from, to, 1);
+  const arrivalBearing = bearingAlongLeg(from, to, 1);
+  const next = stops[stopIndex + 1];
+  if (next) {
+    const departureBearing = bearingAlongLeg(to, next, 0);
+    const turnProgress = easeInOutCubic(clamp((u - 0.45) / 0.5, 0, 1));
+    return lerpAngleRad(arrivalBearing, departureBearing, turnProgress);
+  }
+  return arrivalBearing;
 }
 
 function distancePrefix(legDistancesKm: readonly number[]): number[] {
@@ -553,9 +569,9 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       outroProgress: 0,
       cameraLat: stop.lat,
       cameraLng: normalizeLng(stop.lng),
-      cameraDistance: STOP_CAMERA_DISTANCE - (1 - easeOutCubic(u)) * STOP_PUSH_IN,
+      cameraDistance: STOP_CAMERA_DISTANCE - Math.sin(Math.PI * u) ** 2 * STOP_BREATHE_DEPTH,
       planePosition: { lat: stop.lat, lng: stop.lng, altitude: 0 },
-      planeBearingRad: parkedBearingRad(stops, stopIndex),
+      planeBearingRad: parkedBearingRad(stops, stopIndex, u),
       completedLegs: isInitial ? 0 : stopIndex,
       visitedIsoNumerics,
       incomingIsoNumeric,
