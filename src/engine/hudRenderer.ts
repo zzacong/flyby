@@ -362,7 +362,7 @@ function drawDateLabel(
   ctx.restore();
 }
 
-function drawStatsPill(
+function drawStatsLine(
   ctx: CanvasRenderingContext2D,
   s: number,
   width: number,
@@ -372,42 +372,18 @@ function drawStatsPill(
   fontSize: number,
   text: string,
 ): void {
-  const padX = 13 * s;
   const dotSize = 6 * s;
-  const dotGap = 8 * s;
-  const maxPillWidth = width - x * 2;
+  const dotGap = 9 * s;
+  const centerY = top + height / 2;
+  const dotCenterX = x + dotSize / 2;
+  const textX = x + dotSize + dotGap;
+  const textMaxWidth = Math.max(1, width - x - textX);
 
   ctx.save();
   setLetterSpacing(ctx, "0px");
-  ctx.font = fontString(500, fontSize);
-  const naturalTextWidth = ctx.measureText(text).width;
-  const pillWidth = Math.min(maxPillWidth, padX * 2 + dotSize + dotGap + naturalTextWidth);
-  const textMaxWidth = Math.max(1, pillWidth - padX * 2 - dotSize - dotGap);
-  const radius = height / 2;
-  const centerY = top + height / 2;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
 
-  ctx.save();
-  ctx.shadowColor = "rgba(2, 6, 23, 0.38)";
-  ctx.shadowBlur = 16 * s;
-  ctx.shadowOffsetY = 6 * s;
-  ctx.fillStyle = "rgba(10, 14, 24, 0.72)";
-  roundedRectPath(ctx, x, top, pillWidth, height, radius);
-  ctx.fill();
-  ctx.restore();
-
-  const sheen = ctx.createLinearGradient(0, top, 0, top + height);
-  sheen.addColorStop(0, "rgba(255, 255, 255, 0.09)");
-  sheen.addColorStop(0.55, "rgba(255, 255, 255, 0)");
-  ctx.fillStyle = sheen;
-  roundedRectPath(ctx, x, top, pillWidth, height, radius);
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-  ctx.lineWidth = Math.max(1, 1 * s);
-  roundedRectPath(ctx, x, top, pillWidth, height, radius);
-  ctx.stroke();
-
-  const dotCenterX = x + padX + dotSize / 2;
   ctx.save();
   ctx.shadowColor = "rgba(249, 115, 22, 0.9)";
   ctx.shadowBlur = 8 * s;
@@ -418,10 +394,11 @@ function drawStatsPill(
   ctx.restore();
 
   ctx.font = fontString(500, fontSize);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#F4F4F5";
-  ctx.fillText(text, dotCenterX + dotSize / 2 + dotGap, centerY + 0.5 * s, textMaxWidth);
+  ctx.fillStyle = "rgba(226, 232, 240, 0.80)";
+  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
+  ctx.shadowBlur = 6 * s;
+  ctx.shadowOffsetY = 1.5 * s;
+  ctx.fillText(text, textX, centerY + 0.5 * s, textMaxWidth);
   ctx.restore();
 }
 
@@ -637,7 +614,7 @@ function drawDetailStack(
 
   if (detailHeight > 0 && detailAlpha > 0.001) {
     ctx.save();
-    // Clip above the stats pill so collapsed details slide out from behind it.
+    // Clip above the stats line so collapsed details slide out from behind it.
     ctx.beginPath();
     ctx.rect(0, -height, width, statsTop + height);
     ctx.clip();
@@ -699,7 +676,7 @@ function drawDetailStack(
     width - marginX,
   );
 
-  drawStatsPill(ctx, s, width, marginX, statsTop, statsHeight, statsFontSize, model.statsText);
+  drawStatsLine(ctx, s, width, marginX, statsTop, statsHeight, statsFontSize, model.statsText);
 
   ctx.restore();
 }
