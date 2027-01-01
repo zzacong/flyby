@@ -1,0 +1,52 @@
+# Flyby
+
+A free, client-side web studio for generating **9:16 Instagram Reels & Stories travel flight wrapped videos** on a 3D satellite Earth globe.
+
+Add your ordered list of countries and cities (with optional month/year labels), preview the animated flight reel live, and export a smooth `1080×1920` H.264 `.mp4` directly in your browser—no account, no backend, and no server rendering fees.
+
+## Features
+
+- **Realistic 3D Satellite Globe (Daylight & Night)**: Locally bundled 4K NASA Blue Marble and Black Marble textures with topology bump shading and Fresnel atmospheric glow.
+- **Visited Country Highlighting**: Highlights each visited country as a glowing filled polygon using `world-atlas` 50m TopoJSON.
+- **Dynamic Camera & Flight Choreography**: Zooms in closely on each stop pause (displaying the city pill, leg distance, country flag, and optional month/year), zooms out to orbital altitude while tracking a 3D airliner along a progressively drawn great-circle trail, and pulls back for an outro summary.
+- **Dynamic Video Duration**: Video length automatically scales to your route length and selected pace (**Snappy**, **Normal**, or **Cinematic**).
+- **Offline Location Autocomplete**: Bundled index of 211 countries and 1,008 major world cities—instant search with zero geocoding API keys.
+- **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` H.264 `.mp4` encoding via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
+- **Local Persistence**: Trip title, stops, look, and pace auto-save to `localStorage` (`flyby-trip-v1`).
+
+## Getting Started
+
+Requires Node.js and [pnpm](https://pnpm.io/).
+
+```sh
+pnpm install
+pnpm dev
+```
+
+### Scripts
+
+```sh
+pnpm dev      # Start local Vite dev server
+pnpm build    # Type-check and build production static bundle
+pnpm preview  # Preview the production build locally
+pnpm lint     # Lint with Oxlint
+pnpm format   # Format with Oxfmt
+```
+
+## Architecture
+
+Flyby is a static client-side React + TypeScript + Three.js app built around a **deterministic timeline**:
+
+1. **Timeline Engine (`src/engine/timeline.ts`)** — Pure functions (`buildTimeline`, `evaluateTimeline`) compute great-circle paths, dynamic segment durations, camera zoom-in/zoom-out poses, and airplane transforms for any timestamp `t`.
+2. **3D Globe & 2D HUD (`src/engine/globeRenderer.ts`, `src/engine/hudRenderer.ts`)** — Three.js renders the Earth, visited-country highlight texture, progressive flight tubes, and 3D airliner; a proportional 2D Canvas layer composites crisp titles, stop pills, flags, and outro stats on top.
+3. **Offline MP4 Exporter (`src/engine/videoExporter.ts`)** — Steps the exact same renderer frame-by-frame at `1080×1920` (30fps) so exported videos never drop frames, regardless of device speed.
+4. **Studio UI (`src/components/*`, `src/store/useTripStore.ts`)** — Editorial two-column workspace backed by Zustand with `localStorage` persistence.
+
+## Browser Support
+
+- **MP4 Export (WebCodecs H.264)**: Chrome, Edge, Brave, Arc, and Safari 16.4+ (including iOS Safari).
+- **Fallback**: Browsers without WebCodecs H.264 automatically fall back to `MediaRecorder`.
+
+## Deployment
+
+Because all textures, map polygons, location data, and video encoding run locally in the browser, `pnpm build` produces a self-contained static site in `dist/` that deploys to any static host (Cloudflare Pages, Vercel, Netlify, GitHub Pages).
