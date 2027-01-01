@@ -16,9 +16,8 @@ export interface HudRenderParams {
 // ── Constants & helpers ─────────────────────────────────────────────────────
 
 const SANS_FONT_STACK =
-  '"Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-const MONO_FONT_STACK =
-  '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  '"Bricolage Grotesque Variable", "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif';
+const MONO_FONT_STACK = '"DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 const EMOJI_FONT_STACK = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 const REELS_SAFE_TOP = 0.14;
@@ -403,7 +402,7 @@ function drawEyebrow(
   applyTextShadow(ctx, s);
 
   let cursorX = x;
-  ctx.font = fontString(700, fontSize, MONO_FONT_STACK);
+  ctx.font = fontString(500, fontSize, MONO_FONT_STACK);
   setLetterSpacing(ctx, `${(0.35 * s).toFixed(2)}px`);
   ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
   const leftWidth = ctx.measureText(leftText).width;
@@ -424,12 +423,12 @@ function drawEyebrow(
     let size = fontSize;
     ctx.save();
     applyTextShadow(ctx, s);
-    ctx.font = fontString(600, size, MONO_FONT_STACK);
+    ctx.font = fontString(500, size, MONO_FONT_STACK);
     setLetterSpacing(ctx, `${tracking.toFixed(2)}px`);
     const measured = ctx.measureText(right).width;
     if (measured > available && measured > 0) {
       size = Math.max(fontSize * 0.8, size * (available / measured));
-      ctx.font = fontString(600, size, MONO_FONT_STACK);
+      ctx.font = fontString(500, size, MONO_FONT_STACK);
     }
     ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
     ctx.fillText(right, cursorX, centerY + 0.5 * s, available);
@@ -695,10 +694,33 @@ const digitWidthCache = new Map<string, number>();
 const glyphWidthCache = new Map<string, number>();
 const MAX_GLYPH_WIDTH_CACHE = 512;
 
+interface LastHudRender {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  params: HudRenderParams;
+  transform: DOMMatrix;
+}
+
+const lastHudRenders = new Map<HTMLCanvasElement, LastHudRender>();
+
 if (typeof document !== "undefined") {
+  // Canvas text does not wait for webfonts, so request the HUD faces up front
+  // and redraw any paused preview that was painted with fallback metrics.
+  void document.fonts.load('800 16px "Bricolage Grotesque Variable"');
+  void document.fonts.load('500 16px "DM Mono"');
   document.fonts.addEventListener("loadingdone", () => {
     digitWidthCache.clear();
     glyphWidthCache.clear();
+    const pending = [...lastHudRenders.values()];
+    lastHudRenders.clear();
+    for (const { ctx, width, height, params, transform } of pending) {
+      if (!ctx.canvas.isConnected) continue;
+      ctx.save();
+      ctx.setTransform(transform);
+      renderHudOverlay(ctx, width, height, params);
+      ctx.restore();
+    }
   });
 }
 
@@ -1198,6 +1220,16 @@ export function renderHudOverlay(
 
   const { title, stops, frame, theme, projectToScreen, showSafeZones } = params;
   const s = width / 360;
+
+  if (typeof document !== "undefined" && ctx.canvas.isConnected) {
+    lastHudRenders.set(ctx.canvas, {
+      ctx,
+      width,
+      height,
+      params,
+      transform: ctx.getTransform(),
+    });
+  }
 
   ctx.save();
   ctx.clearRect(0, 0, width, height);
