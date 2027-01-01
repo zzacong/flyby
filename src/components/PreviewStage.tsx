@@ -13,7 +13,7 @@ import {
 import { GlobeRenderer } from "@/engine/globeRenderer";
 import { PreviewController, pixelRatio, type PreviewSize } from "@/engine/previewController";
 import { useTripStore } from "@/store/useTripStore";
-import type { TripTimeline } from "@/types";
+import { EXPORT_RESOLUTIONS, type TripTimeline } from "@/types";
 
 interface PreviewStageProps {
   timeline: TripTimeline;
@@ -44,6 +44,8 @@ function PreviewStageComponent({
   const title = useTripStore((state) => state.title);
   const stops = useTripStore((state) => state.stops);
   const theme = useTripStore((state) => state.theme);
+  const exportResolution = useTripStore((state) => state.exportResolution);
+  const exportFps = useTripStore((state) => state.exportFps);
   const showSafeZones = useTripStore((state) => state.showSafeZones);
   const setShowSafeZones = useTripStore((state) => state.setShowSafeZones);
   const loadSample = useTripStore((state) => state.loadSample);
@@ -226,7 +228,10 @@ function PreviewStageComponent({
           <span aria-hidden className="live-dot size-1.5 rounded-full bg-cobalt" />
           Live preview
         </span>
-        <span className="whitespace-nowrap">9:16 · 1080×1920</span>
+        <span className="whitespace-nowrap">
+          9:16 · {EXPORT_RESOLUTIONS[exportResolution].width}×
+          {EXPORT_RESOLUTIONS[exportResolution].height} · {exportFps}fps
+        </span>
       </div>
 
       <div className="relative z-1 flex w-full flex-1 flex-col items-center justify-center gap-4.5 px-5 pt-17.5 pb-20 lg:px-6 lg:pt-0 lg:pb-0">

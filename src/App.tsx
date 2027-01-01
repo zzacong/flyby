@@ -7,7 +7,7 @@ import { buildTimeline } from "@/engine/timeline";
 import { downloadBlob, exportTripToMp4, type ExportProgress } from "@/engine/videoExporter";
 import { useTripStore } from "@/store/useTripStore";
 
-import type { TripTimeline } from "./types";
+import { EXPORT_RESOLUTIONS, type TripTimeline } from "./types";
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -31,6 +31,8 @@ export default function App() {
   const theme = useTripStore((state) => state.theme);
   const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
+  const exportResolution = useTripStore((state) => state.exportResolution);
+  const exportFps = useTripStore((state) => state.exportFps);
 
   const timeline = useMemo(() => buildTimeline(stops, pace, speedScale), [stops, pace, speedScale]);
   const total = timeline.totalDurationSec;
@@ -102,12 +104,16 @@ export default function App() {
     };
 
     try {
+      const { width, height } = EXPORT_RESOLUTIONS[exportResolution];
       const result = await exportTripToMp4({
         title: title.trim() || "Untitled trip",
         stops,
         theme,
         pace,
         speedScale,
+        width,
+        height,
+        fps: exportFps,
         onProgress: handleProgress,
         signal: controller.signal,
       });
@@ -126,7 +132,7 @@ export default function App() {
       if (abortRef.current === controller) abortRef.current = null;
       setExportPercent(null);
     }
-  }, [pace, showToast, speedScale, stops, theme, title]);
+  }, [exportFps, exportResolution, pace, showToast, speedScale, stops, theme, title]);
 
   const handleExportClick = useCallback(() => {
     void handleExport();

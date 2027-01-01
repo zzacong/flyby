@@ -38,9 +38,53 @@ export interface ExportResult {
   durationSec: number;
 }
 
-const H264_CODEC_CANDIDATES = ["avc1.640028", "avc1.4d002a", "avc1.420028", "avc1.42001f"] as const;
-const VIDEO_BITRATE = 8_000_000;
+const H264_CODEC_CANDIDATES_1080P_30 = [
+  "avc1.640028",
+  "avc1.64002a",
+  "avc1.4d002a",
+  "avc1.420028",
+  "avc1.42001f",
+] as const;
+const H264_CODEC_CANDIDATES_1080P_60 = [
+  "avc1.64002a",
+  "avc1.4d002a",
+  "avc1.640032",
+  "avc1.640033",
+  "avc1.640028",
+  "avc1.42002a",
+] as const;
+const H264_CODEC_CANDIDATES_1440P_30 = [
+  "avc1.640033",
+  "avc1.640034",
+  "avc1.4d0033",
+  "avc1.420033",
+] as const;
+const H264_CODEC_CANDIDATES_1440P_60 = [
+  "avc1.640034",
+  "avc1.640033",
+  "avc1.4d0034",
+  "avc1.4d0033",
+  "avc1.420033",
+] as const;
 const MAX_ENCODE_QUEUE = 8;
+
+function isHighRes(width: number, height: number): boolean {
+  return height > 1920 || width > 1080;
+}
+
+function h264CodecCandidates(width: number, height: number, fps: number): readonly string[] {
+  if (isHighRes(width, height)) {
+    return fps >= 60 ? H264_CODEC_CANDIDATES_1440P_60 : H264_CODEC_CANDIDATES_1440P_30;
+  }
+  return fps >= 60 ? H264_CODEC_CANDIDATES_1080P_60 : H264_CODEC_CANDIDATES_1080P_30;
+}
+
+export function computeVideoBitrate(width: number, height: number, fps: number): number {
+  if (isHighRes(width, height)) {
+    return fps >= 60 ? 20_000_000 : 14_000_000;
+  }
+  return fps >= 60 ? 12_000_000 : 8_000_000;
+}
 
 interface RecorderFormat {
   mimeType: string;
@@ -64,6 +108,7 @@ interface EncoderRunArgs {
   width: number;
   height: number;
   fps: number;
+  bitrate: number;
   totalFrames: number;
   baseFilename: string;
   durationSec: number;
@@ -75,6 +120,7 @@ interface EncoderRunArgs {
 
 interface RecorderRunArgs {
   fps: number;
+  bitrate: number;
   totalFrames: number;
   baseFilename: string;
   durationSec: number;
@@ -132,12 +178,12 @@ function slugifyTitle(title: string): string {
 
 async function pickH264Codec(width: number, height: number, fps: number): Promise<string | null> {
   if (!isWebCodecsSupported()) return null;
-  for (const codec of H264_CODEC_CANDIDATES) {
+  for (const codec of h264CodecCandidates(width, height, fps)) {
     const config: VideoEncoderConfig = {
       codec,
       width,
       height,
-      bitrate: VIDEO_BITRATE,
+      bitrate: computeVideoBitrate(width, height, fps),
       framerate: fps,
     };
     try {
@@ -156,6 +202,7 @@ async function encodeWithWebCodecs(args: EncoderRunArgs): Promise<ExportResult> 
     width,
     height,
     fps,
+    bitrate,
     totalFrames,
     baseFilename,
     durationSec,
@@ -200,7 +247,7 @@ async function encodeWithWebCodecs(args: EncoderRunArgs): Promise<ExportResult> 
       codec,
       width,
       height,
-      bitrate: VIDEO_BITRATE,
+      bitrate,
       framerate: fps,
     });
     throwIfAborted(signal);
@@ -290,6 +337,7 @@ function canRecordMimeType(mimeType: string): boolean {
 async function recordWithMediaRecorder(args: RecorderRunArgs): Promise<ExportResult> {
   const {
     fps,
+    bitrate,
     totalFrames,
     baseFilename,
     durationSec,
@@ -317,7 +365,7 @@ async function recordWithMediaRecorder(args: RecorderRunArgs): Promise<ExportRes
       try {
         mediaRecorder = new MediaRecorder(stream, {
           mimeType: candidate.mimeType,
-          videoBitsPerSecond: VIDEO_BITRATE,
+          videoBitsPerSecond: bitrate,
         });
         chosenFormat = candidate;
         break;
@@ -534,6 +582,7 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
 
     const codec = await pickH264Codec(width, height, fps);
     throwIfAborted(signal);
+    const bitrate = computeVideoBitrate(width, height, fps);
 
     let webCodecsError: unknown = null;
 
@@ -544,6 +593,7 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
           width,
           height,
           fps,
+          bitrate,
           totalFrames,
           baseFilename,
           durationSec,
@@ -569,6 +619,7 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
     try {
       return await recordWithMediaRecorder({
         fps,
+        bitrate,
         totalFrames,
         baseFilename,
         durationSec,

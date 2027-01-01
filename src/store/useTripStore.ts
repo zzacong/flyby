@@ -3,7 +3,14 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 
 import { SAMPLE_STOPS } from "@/data/locations";
 import { clampSpeedScale, PACE_SPEED_PRESETS, paceForSpeedScale } from "@/types";
-import type { LocationOption, PaceMode, ThemeMode, TripStop } from "@/types";
+import type {
+  ExportFps,
+  ExportResolution,
+  LocationOption,
+  PaceMode,
+  ThemeMode,
+  TripStop,
+} from "@/types";
 
 const DEFAULT_TITLE = "2026 Flights";
 
@@ -14,6 +21,8 @@ export interface TripStore {
   pace: PaceMode;
   speedScale: number;
   showSafeZones: boolean;
+  exportResolution: ExportResolution;
+  exportFps: ExportFps;
   setTitle: (title: string) => void;
   addStop: (location: LocationOption) => TripStop;
   removeStop: (id: string) => void;
@@ -24,6 +33,8 @@ export interface TripStore {
   setPace: (pace: PaceMode) => void;
   setSpeedScale: (scale: number) => void;
   setShowSafeZones: (show: boolean) => void;
+  setExportResolution: (resolution: ExportResolution) => void;
+  setExportFps: (fps: ExportFps) => void;
   loadSample: () => void;
   clearStops: () => void;
 }
@@ -66,6 +77,8 @@ export const useTripStore = create<TripStore>()(
       pace: "normal",
       speedScale: 1,
       showSafeZones: false,
+      exportResolution: "1080p",
+      exportFps: 30,
 
       setTitle: (title) => set({ title }),
 
@@ -159,6 +172,8 @@ export const useTripStore = create<TripStore>()(
         set((state) => ({ speedScale: next, pace: matched ?? state.pace }));
       },
       setShowSafeZones: (showSafeZones) => set({ showSafeZones }),
+      setExportResolution: (exportResolution) => set({ exportResolution }),
+      setExportFps: (exportFps) => set({ exportFps }),
 
       loadSample: () =>
         set({
@@ -180,6 +195,8 @@ export const useTripStore = create<TripStore>()(
         theme: state.theme,
         pace: state.pace,
         speedScale: state.speedScale,
+        exportResolution: state.exportResolution,
+        exportFps: state.exportFps,
       }),
     },
   ),

@@ -17,6 +17,8 @@ import {
   paceForSpeedScale,
   SPEED_SCALE_MAX,
   SPEED_SCALE_MIN,
+  type ExportFps,
+  type ExportResolution,
   type LocationOption,
   type PaceMode,
   type ThemeMode,
@@ -49,8 +51,18 @@ const PACE_OPTIONS: readonly { value: PaceMode; label: string }[] = [
   { value: "cinematic", label: "Cinematic" },
 ];
 
+const RESOLUTION_OPTIONS: readonly { value: ExportResolution; label: string }[] = [
+  { value: "1080p", label: "1080p" },
+  { value: "1440p", label: "1440p" },
+];
+
+const FPS_OPTIONS: readonly { value: ExportFps; label: string }[] = [
+  { value: 30, label: "30 fps" },
+  { value: 60, label: "60 fps" },
+];
+
 const SEGMENT_BUTTON_CLASS =
-  "h-7.5 rounded-full px-3.5 text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap transition-all";
+  "h-7.5 rounded-full px-3.5 text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap transition-all disabled:cursor-not-allowed disabled:opacity-50";
 const SEGMENT_ACTIVE_CLASS =
   "bg-white text-ink shadow-[0_1px_2px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.07)]";
 const SEGMENT_IDLE_CLASS = "text-[#566579] hover:text-ink";
@@ -328,6 +340,8 @@ function ItineraryPanelComponent({
   const stops = useTripStore((state) => state.stops);
   const theme = useTripStore((state) => state.theme);
   const speedScale = useTripStore((state) => state.speedScale);
+  const exportResolution = useTripStore((state) => state.exportResolution);
+  const exportFps = useTripStore((state) => state.exportFps);
   const setTitle = useTripStore((state) => state.setTitle);
   const addStop = useTripStore((state) => state.addStop);
   const removeStop = useTripStore((state) => state.removeStop);
@@ -337,6 +351,8 @@ function ItineraryPanelComponent({
   const setTheme = useTripStore((state) => state.setTheme);
   const setPace = useTripStore((state) => state.setPace);
   const setSpeedScale = useTripStore((state) => state.setSpeedScale);
+  const setExportResolution = useTripStore((state) => state.setExportResolution);
+  const setExportFps = useTripStore((state) => state.setExportFps);
   const loadSample = useTripStore((state) => state.loadSample);
   const clearStops = useTripStore((state) => state.clearStops);
 
@@ -749,71 +765,129 @@ function ItineraryPanelComponent({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-x-2.5 gap-y-2.5 border-t border-line pt-5">
-          {exporting ? (
-            <div
-              className="flex min-w-0 flex-1 flex-col gap-2"
-              role="group"
-              aria-label="Exporting video"
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  role="progressbar"
-                  aria-label="Export progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={clampedPercent}
-                  className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-line"
-                >
-                  <div
-                    className="h-full rounded-full bg-cobalt transition-[width] duration-200 ease-out"
-                    style={{ width: `${clampedPercent}%` }}
-                  />
-                </div>
-                <span className="w-10 shrink-0 text-right text-[12.5px] font-bold text-ink tabular-nums">
-                  {clampedPercent}%
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-medium text-muted">Rendering 9:16 MP4…</span>
-                <button
-                  type="button"
-                  onClick={onCancelExport}
-                  className="rounded-lg px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
-                >
-                  Cancel
-                </button>
+        <div className="mt-6 border-t border-line pt-5">
+          <div className="flex flex-wrap items-start gap-x-7 gap-y-3.5">
+            <div className="flex flex-col gap-1.75">
+              <span
+                aria-hidden
+                className="pl-1 text-[10.5px] font-bold tracking-[0.13em] text-muted uppercase"
+              >
+                Quality
+              </span>
+              <div
+                role="group"
+                aria-label="Export resolution"
+                className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F4F8] p-0.75"
+              >
+                {RESOLUTION_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={exportResolution === option.value}
+                    disabled={exporting}
+                    onClick={() => setExportResolution(option.value)}
+                    className={segmentClass(exportResolution === option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
               </div>
             </div>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={handleExportClick}
-                disabled={stopCount === 0}
-                title={stopCount === 0 ? "Add a stop before exporting" : undefined}
-                className="inline-flex h-11.5 items-center justify-center gap-2.5 rounded-xl bg-cobalt px-5 text-sm font-semibold tracking-[-0.005em] whitespace-nowrap text-white shadow-[0_1px_2px_rgba(15,23,42,0.1),0_10px_22px_-10px_rgba(37,99,235,0.65)] transition-all hover:bg-cobalt-dark hover:shadow-[0_1px_2px_rgba(15,23,42,0.1),0_12px_26px_-10px_rgba(37,99,235,0.72)] active:translate-y-px disabled:cursor-not-allowed disabled:bg-line disabled:text-faint disabled:shadow-none disabled:active:translate-y-0"
+
+            <div className="flex flex-col gap-1.75">
+              <span
+                aria-hidden
+                className="pl-1 text-[10.5px] font-bold tracking-[0.13em] text-muted uppercase"
               >
-                <Download className="size-4 shrink-0" strokeWidth={2} aria-hidden />
-                Export 9:16 MP4
-              </button>
-              <button
-                type="button"
-                onClick={handleLoadSample}
-                className="inline-flex h-9.5 items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
+                FPS
+              </span>
+              <div
+                role="group"
+                aria-label="Export frame rate"
+                className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F4F8] p-0.75"
               >
-                Sample
-              </button>
-              <button
-                type="button"
-                onClick={handleClear}
-                disabled={stopCount === 0}
-                className="inline-flex h-9.5 items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
+                {FPS_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={exportFps === option.value}
+                    disabled={exporting}
+                    onClick={() => setExportFps(option.value)}
+                    className={segmentClass(exportFps === option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-2.5">
+            {exporting ? (
+              <div
+                className="flex min-w-0 flex-1 flex-col gap-2"
+                role="group"
+                aria-label="Exporting video"
               >
-                Clear
-              </button>
-            </>
-          )}
+                <div className="flex items-center gap-3">
+                  <div
+                    role="progressbar"
+                    aria-label="Export progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={clampedPercent}
+                    className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-line"
+                  >
+                    <div
+                      className="h-full rounded-full bg-cobalt transition-[width] duration-200 ease-out"
+                      style={{ width: `${clampedPercent}%` }}
+                    />
+                  </div>
+                  <span className="w-10 shrink-0 text-right text-[12.5px] font-bold text-ink tabular-nums">
+                    {clampedPercent}%
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-muted">Rendering 9:16 MP4…</span>
+                  <button
+                    type="button"
+                    onClick={onCancelExport}
+                    className="rounded-lg px-2 py-1 text-xs font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportClick}
+                  disabled={stopCount === 0}
+                  title={stopCount === 0 ? "Add a stop before exporting" : undefined}
+                  className="inline-flex h-11.5 items-center justify-center gap-2.5 rounded-xl bg-cobalt px-5 text-sm font-semibold tracking-[-0.005em] whitespace-nowrap text-white shadow-[0_1px_2px_rgba(15,23,42,0.1),0_10px_22px_-10px_rgba(37,99,235,0.65)] transition-all hover:bg-cobalt-dark hover:shadow-[0_1px_2px_rgba(15,23,42,0.1),0_12px_26px_-10px_rgba(37,99,235,0.72)] active:translate-y-px disabled:cursor-not-allowed disabled:bg-line disabled:text-faint disabled:shadow-none disabled:active:translate-y-0"
+                >
+                  <Download className="size-4 shrink-0" strokeWidth={2} aria-hidden />
+                  Export 9:16 MP4
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLoadSample}
+                  className="inline-flex h-9.5 items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
+                >
+                  Sample
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  disabled={stopCount === 0}
+                  className="inline-flex h-9.5 items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
+                >
+                  Clear
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </section>
