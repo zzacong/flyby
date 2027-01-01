@@ -1,9 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
+import { ExportResultSheet, type ExportedVideo } from "@/components/ExportResultSheet";
+import { InAppBrowserBanner, InAppBrowserDialog } from "@/components/InAppBrowserNotice";
 import type { StudioModel } from "@/components/studio";
 import { TripStudio } from "@/components/TripStudio";
 import { buildTimeline } from "@/engine/timeline";
 import { downloadBlob, exportTripToMp4, type ExportProgress } from "@/engine/videoExporter";
+import {
+  browserLabelForPlatform,
+  canShareVideoFile,
+  copyTextToClipboard,
+  detectDeviceInfo,
+  openInExternalBrowser,
+  shareVideoFile,
+  type DeviceInfo,
+} from "@/lib/exportDelivery";
 import { startTripUrlSync } from "@/store/tripUrlSync";
 import { useTripStore } from "@/store/useTripStore";
 
@@ -41,9 +52,13 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [exportPercent, setExportPercent] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [device, setDevice] = useState<DeviceInfo>({ platform: null, inAppBrowser: null });
+  const [exportedVideo, setExportedVideo] = useState<ExportedVideo | null>(null);
+  const [inAppDialogOpen, setInAppDialogOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const exportedUrlRef = useRef<string | null>(null);
 
   // An empty itinerary has nothing to play; reset during render instead of in an effect.
   if (total <= 0) {
@@ -59,6 +74,12 @@ export default function App() {
 
   const handleRootRef = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
+    const info = detectDeviceInfo();
+    setDevice((current) =>
+      current.platform === info.platform && current.inAppBrowser?.name === info.inAppBrowser?.name
+        ? current
+        : info,
+    );
     if (!useTripStore.persist.hasHydrated()) {
       void useTripStore.persist.rehydrate();
     }
@@ -69,6 +90,10 @@ export default function App() {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
+      }
+      if (exportedUrlRef.current) {
+        URL.revokeObjectURL(exportedUrlRef.current);
+        exportedUrlRef.current = null;
       }
     };
   }, []);
@@ -82,6 +107,14 @@ export default function App() {
     }, 3600);
   }, []);
 
+  const dismissExportedVideo = useCallback(() => {
+    if (exportedUrlRef.current) {
+      URL.revokeObjectURL(exportedUrlRef.current);
+      exportedUrlRef.current = null;
+    }
+    setExportedVideo(null);
+  }, []);
+
   const handleSelectStop = useCallback((index: number) => {
     const start = timelineRef.current?.stopStartTimes[index];
     if (start === undefined) return;
@@ -90,6 +123,10 @@ export default function App() {
   }, []);
 
   const handleExport = useCallback(async () => {
+    if (device.inAppBrowser) {
+      setInAppDialogOpen(true);
+      return;
+    }
     const {
       title,
       stops: latestStops,
@@ -126,6 +163,23 @@ export default function App() {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      if (device.platform) {
+        const url = URL.createObjectURL(result.blob);
+        if (exportedUrlRef.current) URL.revokeObjectURL(exportedUrlRef.current);
+        exportedUrlRef.current = url;
+        const mimeType = (result.mimeType || result.blob.type || "video/mp4").split(";")[0];
+        const file = new File([result.blob], result.filename, {
+          type: mimeType || "video/mp4",
+        });
+        setExportedVideo({
+          blob: result.blob,
+          file,
+          filename: result.filename,
+          url,
+          shareSupported: canShareVideoFile(file),
+        });
+        return;
+      }
       downloadBlob(result.blob, result.filename);
       showToast(`Saved your reel as ${result.filename}.`);
     } catch (error) {
@@ -140,7 +194,7 @@ export default function App() {
       if (abortRef.current === controller) abortRef.current = null;
       setExportPercent(null);
     }
-  }, [showToast]);
+  }, [device.inAppBrowser, device.platform, showToast]);
 
   const handleExportClick = useCallback(() => {
     void handleExport();
@@ -149,6 +203,52 @@ export default function App() {
   const handleCancelExport = useCallback(() => {
     abortRef.current?.abort();
   }, []);
+
+  const handleShareExport = useCallback(async () => {
+    if (!exportedVideo) return;
+    try {
+      const outcome = await shareVideoFile(exportedVideo.file, exportedVideo.filename);
+      if (outcome === "shared") {
+        dismissExportedVideo();
+        showToast("Reel saved.");
+      } else if (outcome === "unsupported") {
+        showToast("This browser can't open the share sheet. Use Download instead.");
+      }
+    } catch (error) {
+      console.error("Flyby: could not open the share sheet for the exported reel.", error);
+      showToast("Couldn't open the share sheet. Try Download instead.");
+    }
+  }, [dismissExportedVideo, exportedVideo, showToast]);
+
+  const handleDownloadExport = useCallback(() => {
+    if (!exportedVideo) return;
+    downloadBlob(exportedVideo.blob, exportedVideo.filename);
+    dismissExportedVideo();
+    const destination =
+      device.platform === "ios"
+        ? "Files"
+        : device.platform === "android"
+          ? "Downloads"
+          : "your downloads folder";
+    showToast(`Downloaded your reel to ${destination}.`);
+  }, [device.platform, dismissExportedVideo, exportedVideo, showToast]);
+
+  const handleOpenInBrowser = useCallback(() => {
+    if (!device.inAppBrowser) return;
+    openInExternalBrowser(window.location.href, device.inAppBrowser.platform);
+  }, [device.inAppBrowser]);
+
+  const handleCopyLink = useCallback(async () => {
+    const copied = await copyTextToClipboard(window.location.href);
+    if (!copied) {
+      showToast("Couldn't copy the link. Copy it from the address bar.");
+      return;
+    }
+    const browserLabel = device.inAppBrowser
+      ? browserLabelForPlatform(device.inAppBrowser.platform)
+      : "your browser";
+    showToast(`Link copied. Paste it into ${browserLabel}.`);
+  }, [device.inAppBrowser, showToast]);
 
   const studio: StudioModel = {
     timeline,
@@ -166,11 +266,35 @@ export default function App() {
 
   return (
     <div ref={handleRootRef} className="min-h-dvh">
+      {device.inAppBrowser && (
+        <InAppBrowserBanner
+          browser={device.inAppBrowser}
+          onOpenInBrowser={handleOpenInBrowser}
+          onCopyLink={handleCopyLink}
+        />
+      )}
       <TripStudio model={studio} />
+      {exportedVideo && device.platform && (
+        <ExportResultSheet
+          video={exportedVideo}
+          platform={device.platform}
+          onShare={handleShareExport}
+          onDownload={handleDownloadExport}
+          onClose={dismissExportedVideo}
+        />
+      )}
+      {inAppDialogOpen && device.inAppBrowser && (
+        <InAppBrowserDialog
+          browser={device.inAppBrowser}
+          onOpenInBrowser={handleOpenInBrowser}
+          onCopyLink={handleCopyLink}
+          onClose={() => setInAppDialogOpen(false)}
+        />
+      )}
       <div
         role="status"
         aria-live="polite"
-        className={`pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[min(440px,calc(100vw-40px))] -translate-x-1/2 rounded-full bg-ink px-4.5 py-2.5 text-center text-[12.5px] leading-snug font-semibold text-white shadow-toast transition-all duration-300 ${
+        className={`pointer-events-none fixed bottom-6 left-1/2 z-120 max-w-[min(440px,calc(100vw-40px))] -translate-x-1/2 rounded-full bg-ink px-4.5 py-2.5 text-center text-[12.5px] leading-snug font-semibold text-white shadow-toast transition-all duration-300 ${
           toast ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"
         }`}
       >
