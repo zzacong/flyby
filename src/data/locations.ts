@@ -1661,7 +1661,7 @@ function makeStop(locationId: string, time?: { month?: number; year?: number }):
 
 export const SAMPLE_STOPS: TripStop[] = [
   makeStop("city:sg:singapore", { month: 1, year: 2026 }),
-  makeStop("city:jp:tokyo", { month: 3, year: 2026 }),
+  { ...makeStop("city:cn:shanghai", { month: 3, year: 2026 }), name: "上海", country: "中国" },
   makeStop("city:jp:sapporo", { month: 4, year: 2026 }),
   makeStop("city:nl:amsterdam"),
   makeStop("city:us:new-york", { month: 9, year: 2026 }),
