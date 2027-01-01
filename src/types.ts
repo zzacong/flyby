@@ -70,6 +70,12 @@ export function createStopId(): string {
   return `stop-${Date.now().toString(36)}-${stopIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export type StopTransport = "plane" | "car" | "train";
+
+export function isStopTransport(value: unknown): value is StopTransport {
+  return value === "plane" || value === "car" || value === "train";
+}
+
 export interface TripStop {
   id: string;
   /** Backing entry in the bundled location dataset; optional for trips stored before it existed. */
@@ -88,6 +94,12 @@ export interface TripStop {
   year?: number;
   /** Per-destination toggle; omitted means true (return home after this stop). */
   roundTrip?: boolean;
+  /** Travel mode shown on the globe; omitted means "plane". */
+  transport?: StopTransport;
+}
+
+export function stopTransport(stop: Pick<TripStop, "transport">): StopTransport {
+  return isStopTransport(stop.transport) ? stop.transport : "plane";
 }
 
 const MONTH_NAMES = [

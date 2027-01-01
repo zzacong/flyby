@@ -6,11 +6,12 @@ Domain vocabulary used across Flyby's engine, store, and UI.
 - **Home city**: Optional base location alongside the destination list. When set, playback starts at home and returns there after each destination whose per-stop round trip is enabled.
 - **Per-stop round trip (`TripStop.roundTrip`)**: Toggle on each destination (default on) controlling whether the flight returns to the home city after that stop or continues straight to the next one.
 - **Route plan**: The playback stop sequence produced from destinations + home city + per-stop round trip flags. Playback stop indices can include repeated home waypoints, so UI destination rows map through the route plan instead of assuming matching indices.
+- **Travel mode / Stop transport (`StopTransport`)**: Per-stop vehicle used to arrive at the stop and parked there during its pause—`"plane"` (default, the 3D airliner travels the arc and parks at the stop), `"car"`, or `"train"` (a crisp camera-facing car/train icon replaces the moving airliner along the same arc and at the parked stop). Stop pins remain normal glow + core markers regardless of transport; stops missing or carrying an invalid value fall back to `"plane"`.
 - **Leg**: A single flight between consecutive stops (`stops[i]` → `stops[i + 1]`), following the elevated great-circle (slerp) arc.
 - **Timeline (`TripTimeline`)**: The deterministic sequence of segments computed by `buildTimeline(stops, pace)`. Total duration is dynamic and scales with stop count, leg distances, and pace.
 - **Phase (`TimelinePhase`)**:
   - `stop` — Zoomed-in pause on a stop showing the city pill, country + flag, optional time, and arrival distance callout.
-  - `flight` — Plane travels along a leg while the glowing trail draws behind it and the camera smoothly zooms out then back in.
+  - `flight` — The active vehicle (airliner or travel-mode icon) travels along a leg while the glowing trail draws behind it and the camera zooms to a distance suited to the leg length, then returns to the stop framing.
   - `outro` — Orbital pull-back framing all visited countries and completed trails alongside trip summary stats.
   - `empty` — No stops in the itinerary.
 - **Look (`ThemeMode`)**: Globe visual theme—`"daylight"` (NASA Blue Marble) or `"night"` (NASA Black Marble city lights).

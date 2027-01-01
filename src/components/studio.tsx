@@ -51,6 +51,7 @@ export function formatReelLength(seconds: number): string {
 export function blurOnEnterOrEscape(
   event: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>,
 ): void {
+  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
   if (event.key !== "Enter" && event.key !== "Escape") return;
   event.preventDefault();
   event.currentTarget.blur();
@@ -293,6 +294,7 @@ export function useItineraryEditor(
   const removeStop = useTripStore((state) => state.removeStop);
   const reorderStops = useTripStore((state) => state.reorderStops);
   const updateStopTime = useTripStore((state) => state.updateStopTime);
+  const setStopTransport = useTripStore((state) => state.setStopTransport);
   const replaceStopLocation = useTripStore((state) => state.replaceStopLocation);
   const setHome = useTripStore((state) => state.setHome);
   const setStopRoundTrip = useTripStore((state) => state.setStopRoundTrip);
@@ -306,6 +308,7 @@ export function useItineraryEditor(
   const clearStops = useTripStore((state) => state.clearStops);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [transportEditingId, setTransportEditingId] = useState<string | null>(null);
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
@@ -321,6 +324,7 @@ export function useItineraryEditor(
       const stop = addStop(location);
       setNewStopId(stop.id);
       setEditingId(null);
+      setTransportEditingId(null);
       setReplacingId(null);
     },
     [addStop],
@@ -328,6 +332,7 @@ export function useItineraryEditor(
 
   const handleToggleMonth = useCallback((id: string) => {
     setEditingId((current) => (current === id ? null : id));
+    setTransportEditingId(null);
     setReplacingId(null);
   }, []);
 
@@ -351,9 +356,27 @@ export function useItineraryEditor(
     [setStopRoundTrip],
   );
 
+  const handleToggleTransport = useCallback((id: string) => {
+    setTransportEditingId((current) => (current === id ? null : id));
+    setEditingId(null);
+    setReplacingId(null);
+  }, []);
+
+  const handleCloseTransport = useCallback(() => {
+    setTransportEditingId(null);
+  }, []);
+
+  const handleChangeTransport = useCallback(
+    (id: string, transport: Parameters<typeof setStopTransport>[1]) => {
+      setStopTransport(id, transport);
+    },
+    [setStopTransport],
+  );
+
   const handleStartReplace = useCallback((id: string) => {
     setReplacingId(id);
     setEditingId((current) => (current === id ? null : current));
+    setTransportEditingId(null);
   }, []);
 
   const handleCancelReplace = useCallback(() => {
@@ -374,6 +397,7 @@ export function useItineraryEditor(
     (id: string) => {
       removeStop(id);
       setEditingId((current) => (current === id ? null : current));
+      setTransportEditingId((current) => (current === id ? null : current));
       setReplacingId((current) => (current === id ? null : current));
       setNewStopId((current) => (current === id ? null : current));
     },
@@ -438,6 +462,7 @@ export function useItineraryEditor(
 
   const handleExportClick = useCallback(() => {
     setEditingId(null);
+    setTransportEditingId(null);
     setReplacingId(null);
     onExport();
   }, [onExport]);
@@ -445,6 +470,7 @@ export function useItineraryEditor(
   const handleLoadSample = useCallback(() => {
     loadSample();
     setEditingId(null);
+    setTransportEditingId(null);
     setReplacingId(null);
     setNewStopId(null);
   }, [loadSample]);
@@ -452,6 +478,7 @@ export function useItineraryEditor(
   const handleClear = useCallback(() => {
     clearStops();
     setEditingId(null);
+    setTransportEditingId(null);
     setReplacingId(null);
     setNewStopId(null);
     addInputElementRef.current?.querySelector<HTMLInputElement>("input")?.focus();
@@ -474,6 +501,7 @@ export function useItineraryEditor(
     setExportResolution,
     setExportFps,
     editingId,
+    transportEditingId,
     replacingId,
     draggingId,
     dropTarget,
@@ -484,6 +512,9 @@ export function useItineraryEditor(
     handleCloseMonth,
     handleChangeTime,
     handleToggleRoundTrip,
+    handleToggleTransport,
+    handleCloseTransport,
+    handleChangeTransport,
     handleStartReplace,
     handleCancelReplace,
     handleReplaceLocation,
@@ -501,6 +532,9 @@ export function useItineraryEditor(
   };
 }
 
-export function focusTrigger(anchorRef: RefObject<HTMLDivElement | null>): void {
-  anchorRef.current?.querySelector<HTMLButtonElement>("[data-month-trigger]")?.focus();
+export function focusTrigger(
+  anchorRef: RefObject<HTMLDivElement | null>,
+  selector = "[data-month-trigger]",
+): void {
+  anchorRef.current?.querySelector<HTMLButtonElement>(selector)?.focus();
 }

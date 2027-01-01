@@ -37,10 +37,12 @@ import {
   paceForSpeedScale,
   SPEED_SCALE_MAX,
   SPEED_SCALE_MIN,
+  stopTransport,
   type ExportFps,
   type ExportResolution,
   type LocationOption,
   type PaceMode,
+  type StopTransport,
   type ThemeMode,
   type TripStop,
 } from "@/types";
@@ -60,6 +62,7 @@ import {
   useScrubberSync,
   type StudioModel,
 } from "./studio";
+import { STOP_TRANSPORT_META, TransportPicker } from "./TransportPicker";
 
 const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
   { value: "daylight", label: "Daylight" },
@@ -516,7 +519,8 @@ interface StopRowProps {
   totalStops: number;
   homeName: string | null;
   isActive: boolean;
-  isEditing: boolean;
+  isEditingTime: boolean;
+  isEditingTransport: boolean;
   isReplacing: boolean;
   isDragging: boolean;
   dropEdge: "before" | "after" | null;
@@ -526,6 +530,9 @@ interface StopRowProps {
   onCloseMonth: () => void;
   onChangeTime: (id: string, time: { month?: number; year?: number }) => void;
   onToggleRoundTrip: (id: string) => void;
+  onToggleTransport: (id: string) => void;
+  onCloseTransport: () => void;
+  onChangeTransport: (id: string, transport: StopTransport) => void;
   onRemove: (id: string) => void;
   onStartReplace: (id: string) => void;
   onCancelReplace: () => void;
@@ -544,7 +551,8 @@ const StopRow = memo(function StopRow({
   totalStops,
   homeName,
   isActive,
-  isEditing,
+  isEditingTime,
+  isEditingTransport,
   isReplacing,
   isDragging,
   dropEdge,
@@ -554,6 +562,9 @@ const StopRow = memo(function StopRow({
   onCloseMonth,
   onChangeTime,
   onToggleRoundTrip,
+  onToggleTransport,
+  onCloseTransport,
+  onChangeTransport,
   onRemove,
   onStartReplace,
   onCancelReplace,
@@ -566,9 +577,13 @@ const StopRow = memo(function StopRow({
   onEnterEnd,
 }: StopRowProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
+  const transportAnchorRef = useRef<HTMLDivElement>(null);
   const timeLabel = formatStopTime(stop);
   const hasTime = timeLabel.length > 0;
   const returnsHome = stopReturnsHome(stop);
+  const transport = stopTransport(stop);
+  const transportMeta = STOP_TRANSPORT_META[transport];
+  const TransportIcon = transportMeta.Icon;
 
   // The rack is a single column below md (vertical edges) and a grid above md (side edges).
   const isAfter = (element: HTMLElement, clientX: number, clientY: number): boolean => {
@@ -578,7 +593,7 @@ const StopRow = memo(function StopRow({
   };
 
   const handleDragStart = (event: DragEvent<HTMLLIElement>) => {
-    if (isEditing || isReplacing) {
+    if (isEditingTime || isEditingTransport || isReplacing) {
       event.preventDefault();
       return;
     }
@@ -610,7 +625,7 @@ const StopRow = memo(function StopRow({
 
   return (
     <li
-      draggable={!isEditing}
+      draggable={!isEditingTime && !isEditingTransport}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
@@ -636,6 +651,7 @@ const StopRow = memo(function StopRow({
       <div
         className={cn(
           ROW_FRAME,
+          "max-[359px]:gap-0.5",
           isActive ? "bg-sun shadow-stamp-sm" : "hover:bg-white",
           isNew && "row-enter",
         )}
@@ -644,10 +660,13 @@ const StopRow = memo(function StopRow({
           <GripVertical className="size-3.5" strokeWidth={2.2} />
         </span>
 
-        <span aria-hidden className="w-5 shrink-0 text-center text-[17px] leading-none">
+        <span
+          aria-hidden
+          className="w-5 shrink-0 text-center text-[17px] leading-none max-[359px]:hidden"
+        >
           {stop.flag}
         </span>
-        <span className="shrink-0 font-dm-mono text-[9px] leading-none text-ink/45 tabular-nums">
+        <span className="shrink-0 font-dm-mono text-[9px] leading-none text-ink/45 tabular-nums max-[359px]:hidden">
           {String(index + 1).padStart(2, "0")}
         </span>
 
@@ -693,13 +712,42 @@ const StopRow = memo(function StopRow({
           </button>
         )}
 
+        <div ref={transportAnchorRef} className="relative shrink-0">
+          <button
+            type="button"
+            data-transport-trigger
+            onClick={() => onToggleTransport(stop.id)}
+            aria-haspopup="dialog"
+            aria-expanded={isEditingTransport}
+            title={`Travel mode: ${transportMeta.label}`}
+            aria-label={`Travel mode for ${stop.name}: ${transportMeta.label}. Change travel mode`}
+            className={cn(
+              "inline-flex h-9 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral",
+              transport === "plane"
+                ? "bg-ink/8 text-ink/55 hover:bg-ink hover:text-white"
+                : "bg-coral text-white hover:bg-ink",
+            )}
+          >
+            <TransportIcon className="size-3.5" strokeWidth={2.2} aria-hidden />
+          </button>
+          {isEditingTransport && (
+            <TransportPicker
+              stopName={stop.name}
+              transport={transport}
+              anchorRef={transportAnchorRef}
+              onChange={(next) => onChangeTransport(stop.id, next)}
+              onClose={onCloseTransport}
+            />
+          )}
+        </div>
+
         <div ref={anchorRef} className="relative shrink-0">
           <button
             type="button"
             data-month-trigger
             onClick={() => onToggleMonth(stop.id)}
             aria-haspopup="dialog"
-            aria-expanded={isEditing}
+            aria-expanded={isEditingTime}
             title={hasTime ? "Edit month" : "Add a month to this stop"}
             aria-label={
               hasTime
@@ -714,15 +762,22 @@ const StopRow = memo(function StopRow({
             )}
           >
             {hasTime ? (
-              <span className="tabular-nums">{timeLabel}</span>
+              <>
+                <CalendarDays
+                  className="hidden size-3 max-[359px]:block"
+                  strokeWidth={2}
+                  aria-hidden
+                />
+                <span className="tabular-nums max-[359px]:hidden">{timeLabel}</span>
+              </>
             ) : (
               <>
                 <CalendarDays className="size-3" strokeWidth={2} aria-hidden />
-                <span>Date</span>
+                <span className="max-[359px]:hidden">Date</span>
               </>
             )}
           </button>
-          {isEditing && (
+          {isEditingTime && (
             <MonthPicker
               stopName={stop.name}
               month={stop.month}
@@ -974,7 +1029,8 @@ export function TripStudio({ model }: { model: StudioModel }) {
                         totalStops={stopCount}
                         homeName={home?.name ?? null}
                         isActive={index === activeStopIndex}
-                        isEditing={editor.editingId === stop.id}
+                        isEditingTime={editor.editingId === stop.id}
+                        isEditingTransport={editor.transportEditingId === stop.id}
                         isReplacing={editor.replacingId === stop.id}
                         isDragging={editor.draggingId === stop.id}
                         dropEdge={
@@ -990,6 +1046,9 @@ export function TripStudio({ model }: { model: StudioModel }) {
                         onCloseMonth={editor.handleCloseMonth}
                         onChangeTime={editor.handleChangeTime}
                         onToggleRoundTrip={editor.handleToggleRoundTrip}
+                        onToggleTransport={editor.handleToggleTransport}
+                        onCloseTransport={editor.handleCloseTransport}
+                        onChangeTransport={editor.handleChangeTransport}
                         onRemove={editor.handleRemove}
                         onStartReplace={editor.handleStartReplace}
                         onCancelReplace={editor.handleCancelReplace}

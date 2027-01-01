@@ -909,6 +909,180 @@ function progressReveal(progress: number, start: number, end: number): number {
   return easeOutCubic(clamp((progress - start) / (end - start), 0, 1));
 }
 
+const TALL_SCRIPT_TITLE_RE =
+  /[\u1100-\u11ff\u2e80-\u2fff\u3000-\u303f\u3040-\u30ff\u3130-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]|[\u{20000}-\u{2fa1f}]/u;
+
+const OUTRO_TITLE_LINE_HEIGHT = 1.16;
+
+interface OutroTitleLayout {
+  lines: string[];
+  fontSize: number;
+  lineHeight: number;
+}
+
+interface OutroTitleToken {
+  text: string;
+  kind: "word" | "cjk" | "space";
+}
+
+function splitGraphemes(text: string): string[] {
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    return Array.from(segmenter.segment(text), (part) => part.segment);
+  }
+  return Array.from(text);
+}
+
+function tokenizeOutroTitle(text: string): OutroTitleToken[] {
+  const tokens: OutroTitleToken[] = [];
+  let word = "";
+  const flushWord = () => {
+    if (!word) return;
+    tokens.push({ text: word, kind: "word" });
+    word = "";
+  };
+
+  for (const grapheme of splitGraphemes(text)) {
+    if (/\s/u.test(grapheme)) {
+      flushWord();
+      const previous = tokens[tokens.length - 1];
+      if (previous?.kind === "space") previous.text += grapheme;
+      else tokens.push({ text: grapheme, kind: "space" });
+    } else if (TALL_SCRIPT_TITLE_RE.test(grapheme)) {
+      flushWord();
+      tokens.push({ text: grapheme, kind: "cjk" });
+    } else {
+      word += grapheme;
+    }
+  }
+  flushWord();
+  return tokens;
+}
+
+function wrapOutroTitleLines(
+  ctx: CanvasRenderingContext2D,
+  tokens: readonly OutroTitleToken[],
+  maxWidth: number,
+): string[] {
+  const measure = (value: string) => ctx.measureText(value).width;
+  const lines: string[] = [];
+  let current = "";
+  let currentWidth = 0;
+
+  const flush = () => {
+    const trimmed = current.trimEnd();
+    if (trimmed) lines.push(trimmed);
+    current = "";
+    currentWidth = 0;
+  };
+
+  const breakLongToken = (text: string) => {
+    let chunk = "";
+    let chunkWidth = 0;
+    for (const grapheme of splitGraphemes(text)) {
+      const graphemeWidth = measure(grapheme);
+      if (chunk && chunkWidth + graphemeWidth > maxWidth) {
+        lines.push(chunk);
+        chunk = grapheme;
+        chunkWidth = graphemeWidth;
+      } else {
+        chunk += grapheme;
+        chunkWidth += graphemeWidth;
+      }
+    }
+    current = chunk;
+    currentWidth = chunkWidth;
+  };
+
+  for (const token of tokens) {
+    const tokenWidth = measure(token.text);
+    if (token.kind === "space") {
+      if (!current) continue;
+      if (currentWidth + tokenWidth <= maxWidth) {
+        current += token.text;
+        currentWidth += tokenWidth;
+      } else {
+        flush();
+      }
+      continue;
+    }
+
+    if (current && currentWidth + tokenWidth > maxWidth) flush();
+
+    if (currentWidth + tokenWidth <= maxWidth) {
+      current += token.text;
+      currentWidth += tokenWidth;
+      continue;
+    }
+
+    flush();
+    breakLongToken(token.text);
+  }
+
+  flush();
+  return lines.length > 0 ? lines : [""];
+}
+
+function layoutOutroTitle(
+  ctx: CanvasRenderingContext2D,
+  title: string,
+  s: number,
+  maxWidth: number,
+  titleCenterY: number,
+  maxBottom: number,
+  hasFlags: boolean,
+): OutroTitleLayout {
+  const baseSize = 30 * s;
+  const softMinSize = 18 * s;
+  const hardMinSize = Math.min(softMinSize, Math.max(9 * s, 6));
+  const flagGap = 10 * s;
+  const flagHeight = 18 * s;
+  const titleTop = titleCenterY - baseSize / 2;
+
+  ctx.save();
+  setLetterSpacing(ctx, "0px");
+
+  ctx.font = fontString(800, baseSize);
+  if (ctx.measureText(title).width <= maxWidth) {
+    ctx.restore();
+    return {
+      lines: [title],
+      fontSize: baseSize,
+      lineHeight: baseSize * OUTRO_TITLE_LINE_HEIGHT,
+    };
+  }
+
+  const tokens = tokenizeOutroTitle(title);
+
+  const evaluate = (size: number) => {
+    ctx.font = fontString(800, size);
+    const lines = wrapOutroTitleLines(ctx, tokens, maxWidth);
+    const lineHeight = size * OUTRO_TITLE_LINE_HEIGHT;
+    const firstLineCenterY = titleTop + lineHeight / 2;
+    const lastLineCenterY = firstLineCenterY + (lines.length - 1) * lineHeight;
+    const titleBottom = lastLineCenterY + size * 0.5;
+    const contentBottom = hasFlags ? titleBottom + flagGap + flagHeight : titleBottom;
+    return { lines, fontSize: size, lineHeight, fits: contentBottom <= maxBottom };
+  };
+
+  let layout = evaluate(baseSize);
+  if (!layout.fits) {
+    for (let size = baseSize - s; size >= softMinSize - 1e-6; size -= s) {
+      layout = evaluate(size);
+      if (layout.fits) break;
+    }
+    if (!layout.fits) {
+      for (let size = softMinSize - 0.5 * s; size >= hardMinSize; size -= 0.5 * s) {
+        layout = evaluate(size);
+        if (layout.fits) break;
+      }
+    }
+  }
+
+  ctx.restore();
+  return { lines: layout.lines, fontSize: layout.fontSize, lineHeight: layout.lineHeight };
+}
+
 function drawOutroHeader(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -922,7 +1096,21 @@ function drawOutroHeader(
   const titleReveal = progressReveal(progress, 0.06, 0.32);
   const flagsReveal = progressReveal(progress, 0.14, 0.4);
   const titleCenterY = height * 0.145;
-  const titleSize = fitFontSize(ctx, model.title, 800, 30 * s, 18 * s, maxWidth);
+  const hasFlags = model.flags.length > 0 || model.overflowFlags > 0;
+  const titleLayout = layoutOutroTitle(
+    ctx,
+    model.title,
+    s,
+    maxWidth,
+    titleCenterY,
+    height * 0.82 - 36 * s,
+    hasFlags,
+  );
+  const { lines, fontSize: titleSize, lineHeight: titleLineHeight } = titleLayout;
+  const isSingleLine = lines.length === 1;
+  const titleBlockTop = titleCenterY - 15 * s;
+  const firstLineCenterY = isSingleLine ? titleCenterY : titleBlockTop + titleLineHeight / 2;
+  const lastLineCenterY = firstLineCenterY + (lines.length - 1) * titleLineHeight;
 
   if (titleReveal > 0.001) {
     ctx.save();
@@ -934,7 +1122,11 @@ function drawOutroHeader(
     ctx.textBaseline = "middle";
     applyTextShadow(ctx, s);
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillText(model.title, centerX, titleCenterY, maxWidth);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line) continue;
+      ctx.fillText(line, centerX, firstLineCenterY + i * titleLineHeight);
+    }
     ctx.restore();
   }
 
@@ -975,7 +1167,7 @@ function drawOutroHeader(
     row = measureRow(flagSize, overflowSize, gap);
   }
 
-  const flagCenterY = titleCenterY + titleSize * 0.5 + 10 * s + flagSize * 0.5;
+  const flagCenterY = lastLineCenterY + titleSize * 0.5 + 10 * s + flagSize * 0.5;
 
   ctx.save();
   ctx.globalAlpha = flagsReveal;

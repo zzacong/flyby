@@ -2,9 +2,22 @@ import * as THREE from "three";
 import { feature } from "topojson-client";
 import worldCountries from "world-atlas/countries-50m.json";
 
-import type { ThemeMode, TimelineFrameState, TripStop } from "@/types";
+import {
+  stopTransport,
+  type StopTransport,
+  type ThemeMode,
+  type TimelineFrameState,
+  type TripStop,
+} from "@/types";
 
-import { haversineDistanceKm, latLngToVec3, slerpLatLng } from "./timeline";
+import {
+  haversineDistanceKm,
+  latLngToVec3,
+  peakAltitudeForLeg,
+  peakCameraDistanceForLeg,
+  slerpLatLng,
+  STOP_CAMERA_DISTANCE,
+} from "./timeline";
 
 export interface ProjectedPoint {
   x: number;
@@ -26,19 +39,25 @@ const SHADOW_RADIUS = 1.0032;
 const RIPPLE_RADIUS = 1.0105;
 const PIN_SPRITE_RADIUS = 1.011;
 const PIN_CORE_RADIUS = 1.01;
+// World size per unit of camera-to-vehicle depth keeps the sprite's screen footprint constant.
+const VEHICLE_ICON_APPARENT_SCALE = 0.075;
+const VEHICLE_DEPTH_FLOOR = 0.06;
+const VEHICLE_ICON_ANCHOR_OFFSET = 0.34;
+const VEHICLE_ICON_MIN_SCALE = 0.004;
+const VEHICLE_ICON_MAX_SCALE = 0.16;
+const PLANE_MIN_SCALE = 0.004;
 
 const ARC_BASE_LIFT = 0.0015;
 const ARC_CORE_RADIUS = 0.0022;
 const ARC_GLOW_RADIUS = 0.0048;
 const ARC_HALO_RADIUS = 0.0098;
+const ARC_TUBE_SCALE_MIN = 0.2;
 const ARC_SAMPLES = 80;
 const ARC_TUBULAR_SEGMENTS = 140;
 const ARC_LENGTH_SAMPLES = 160;
 
-// Mirrors timeline.ts so the tube passes exactly through the plane's altitude.
-const LEG_ALTITUDE_BASE = 0.04;
-const LEG_ALTITUDE_EXTRA = 0.11;
-const LEG_ALTITUDE_REFERENCE_KM = 12_000;
+const PIN_DEPTH_SCALE_MIN = 0.15;
+const STOP_DEPTH = STOP_CAMERA_DISTANCE - 1;
 
 // World-length per unit of camera distance, tuned for ~73px at 1080×1920.
 const PLANE_APPARENT_SCALE = 0.053;
@@ -76,9 +95,12 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function legPeakAltitude(distanceKm: number): number {
-  const scaled = Math.sqrt(clamp(distanceKm / LEG_ALTITUDE_REFERENCE_KM, 0, 1));
-  return LEG_ALTITUDE_BASE + LEG_ALTITUDE_EXTRA * scaled;
+function arcTubeScaleForPeakCamera(peakCameraDistance: number): number {
+  return clamp((peakCameraDistance - 1) / STOP_DEPTH, ARC_TUBE_SCALE_MIN, 1);
+}
+
+function arcTubeScaleForLeg(distanceKm: number): number {
+  return arcTubeScaleForPeakCamera(peakCameraDistanceForLeg(distanceKm));
 }
 
 function sampleArcPoint(
@@ -970,6 +992,203 @@ function createPinGlowTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+const VEHICLE_ICON_INK = "#06101f";
+const VEHICLE_ICON_DETAIL = "#12203c";
+const VEHICLE_ICON_WHITE = "#f8fafc";
+const VEHICLE_ICON_HUB = "#cbd5e1";
+const VEHICLE_ICON_OUTLINE = 18;
+
+// Mirrors the airliner's white body over a dark underlay silhouette, but as a flat sprite.
+function paintVehicleSilhouette(ctx: CanvasRenderingContext2D, tracePath: () => void): void {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = VEHICLE_ICON_INK;
+  ctx.lineWidth = VEHICLE_ICON_OUTLINE;
+  tracePath();
+  ctx.stroke();
+  ctx.fillStyle = VEHICLE_ICON_INK;
+  ctx.fill();
+  tracePath();
+  ctx.fillStyle = VEHICLE_ICON_WHITE;
+  ctx.fill();
+  ctx.restore();
+}
+
+function traceCarBody(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(30, 158);
+  ctx.lineTo(28, 138);
+  ctx.quadraticCurveTo(28, 126, 44, 122);
+  ctx.lineTo(66, 118);
+  ctx.lineTo(84, 88);
+  ctx.quadraticCurveTo(90, 78, 104, 78);
+  ctx.lineTo(154, 78);
+  ctx.quadraticCurveTo(168, 78, 176, 88);
+  ctx.lineTo(198, 118);
+  ctx.lineTo(220, 124);
+  ctx.quadraticCurveTo(238, 128, 238, 144);
+  ctx.lineTo(238, 154);
+  ctx.quadraticCurveTo(238, 162, 230, 162);
+  ctx.lineTo(38, 162);
+  ctx.quadraticCurveTo(30, 162, 30, 158);
+  ctx.closePath();
+}
+
+function drawCarIcon(ctx: CanvasRenderingContext2D): void {
+  paintVehicleSilhouette(ctx, () => traceCarBody(ctx));
+
+  for (const x of [74, 190]) {
+    ctx.beginPath();
+    ctx.arc(x, 166, 23, 0, Math.PI * 2);
+    ctx.fillStyle = VEHICLE_ICON_INK;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, 166, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = VEHICLE_ICON_HUB;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, 166, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = VEHICLE_ICON_INK;
+    ctx.fill();
+  }
+
+  traceCarBody(ctx);
+  ctx.fillStyle = VEHICLE_ICON_WHITE;
+  ctx.fill();
+
+  ctx.save();
+  ctx.fillStyle = VEHICLE_ICON_DETAIL;
+  ctx.strokeStyle = VEHICLE_ICON_DETAIL;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+
+  ctx.beginPath();
+  ctx.moveTo(89, 115);
+  ctx.lineTo(102, 90);
+  ctx.quadraticCurveTo(104, 87, 108, 87);
+  ctx.lineTo(122, 87);
+  ctx.lineTo(122, 115);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(132, 87);
+  ctx.lineTo(153, 87);
+  ctx.quadraticCurveTo(160, 87, 164, 94);
+  ctx.lineTo(179, 115);
+  ctx.lineTo(132, 115);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(128, 122);
+  ctx.lineTo(128, 156);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function traceTrainBody(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(22, 160);
+  ctx.lineTo(20, 108);
+  ctx.quadraticCurveTo(20, 96, 36, 94);
+  ctx.lineTo(166, 82);
+  ctx.quadraticCurveTo(186, 80, 202, 92);
+  ctx.lineTo(234, 126);
+  ctx.quadraticCurveTo(244, 136, 242, 150);
+  ctx.quadraticCurveTo(241, 160, 230, 160);
+  ctx.lineTo(30, 160);
+  ctx.quadraticCurveTo(22, 160, 22, 152);
+  ctx.closePath();
+}
+
+function drawTrainIcon(ctx: CanvasRenderingContext2D): void {
+  paintVehicleSilhouette(ctx, () => traceTrainBody(ctx));
+
+  for (const x of [48, 146]) {
+    roundedRectPath(ctx, x, 154, 66, 26, 9);
+    ctx.fillStyle = VEHICLE_ICON_INK;
+    ctx.fill();
+    for (const hubX of [x + 18, x + 48]) {
+      ctx.beginPath();
+      ctx.arc(hubX, 168, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = VEHICLE_ICON_HUB;
+      ctx.fill();
+    }
+  }
+
+  traceTrainBody(ctx);
+  ctx.fillStyle = VEHICLE_ICON_WHITE;
+  ctx.fill();
+
+  ctx.save();
+  ctx.fillStyle = VEHICLE_ICON_DETAIL;
+  ctx.strokeStyle = VEHICLE_ICON_DETAIL;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+
+  for (const x of [42, 74, 106, 138]) {
+    roundedRectPath(ctx, x, 104, 24, 20, 5);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(182, 124);
+  ctx.lineTo(202, 100);
+  ctx.quadraticCurveTo(206, 96, 211, 101);
+  ctx.lineTo(226, 124);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  roundedRectPath(ctx, 34, 138, 190, 8, 4);
+  ctx.fill();
+  ctx.restore();
+}
+
+function createVehicleIconTexture(transport: Exclude<StopTransport, "plane">): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 256);
+    if (transport === "car") drawCarIcon(ctx);
+    else drawTrainIcon(ctx);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 // ── GlobeRenderer ───────────────────────────────────────────────────────────
 
 export class GlobeRenderer {
@@ -1043,6 +1262,8 @@ export class GlobeRenderer {
     THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>,
     THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>,
   ];
+  private readonly vehicleIconTextures = new Map<string, THREE.CanvasTexture>();
+  private readonly vehicleIconMaterials = new Map<string, THREE.SpriteMaterial>();
   private legs: LegRig[] = [];
   private pins: PinRig[] = [];
   private pinIndexByStopIndex: number[] = [];
@@ -1059,6 +1280,7 @@ export class GlobeRenderer {
   private readonly shadowMaterial: THREE.MeshBasicMaterial;
   private readonly planeGroup: THREE.Group;
   private readonly shadowGroup: THREE.Group;
+  private readonly vehicleSprite: THREE.Sprite;
 
   // Reusable scratch objects
   private readonly tmpA = new THREE.Vector3();
@@ -1491,6 +1713,11 @@ export class GlobeRenderer {
     });
     this.scene.add(this.planeGroup, this.shadowGroup);
 
+    this.vehicleSprite = new THREE.Sprite(this.getVehicleIconMaterial("car"));
+    this.vehicleSprite.visible = false;
+    this.vehicleSprite.renderOrder = 9;
+    this.scene.add(this.vehicleSprite);
+
     this.applyTheme("daylight", false);
   }
 
@@ -1647,6 +1874,8 @@ export class GlobeRenderer {
     this.pins = [];
     this.pinIndexByStopIndex = [];
     this.pinSwatchByPinIndex = [];
+    this.vehicleIconTextures.clear();
+    this.vehicleIconMaterials.clear();
     this.scene.clear();
 
     for (const geometry of this.ownedGeometries) geometry.dispose();
@@ -1838,6 +2067,29 @@ export class GlobeRenderer {
   private trackTexture<T extends THREE.Texture>(texture: T): T {
     this.ownedTextures.push(texture);
     return texture;
+  }
+
+  private getVehicleIconMaterial(transport: Exclude<StopTransport, "plane">): THREE.SpriteMaterial {
+    const existing = this.vehicleIconMaterials.get(transport);
+    if (existing) return existing;
+
+    let texture = this.vehicleIconTextures.get(transport);
+    if (!texture) {
+      texture = this.trackTexture(createVehicleIconTexture(transport));
+      texture.anisotropy = this.maxAnisotropy;
+      this.vehicleIconTextures.set(transport, texture);
+    }
+
+    const material = this.trackMaterial(
+      new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    this.vehicleIconMaterials.set(transport, material);
+    return material;
   }
 
   private buildSky(): SkyRig {
@@ -2228,7 +2480,7 @@ export class GlobeRenderer {
         continue;
       }
 
-      const peakAltitude = legPeakAltitude(distanceKm);
+      const peakAltitude = peakAltitudeForLeg(distanceKm);
       const points: THREE.Vector3[] = [];
       for (let sample = 0; sample <= ARC_SAMPLES; sample++) {
         points.push(
@@ -2236,24 +2488,25 @@ export class GlobeRenderer {
         );
       }
       const curve = new THREE.CatmullRomCurve3(points, false, "centripetal", 0.5);
+      const tubeScale = arcTubeScaleForPeakCamera(peakCameraDistanceForLeg(distanceKm));
       const coreGeometry = new THREE.TubeGeometry(
         curve,
         ARC_TUBULAR_SEGMENTS,
-        ARC_CORE_RADIUS,
+        ARC_CORE_RADIUS * tubeScale,
         10,
         false,
       );
       const glowGeometry = new THREE.TubeGeometry(
         curve,
         ARC_TUBULAR_SEGMENTS,
-        ARC_GLOW_RADIUS,
+        ARC_GLOW_RADIUS * tubeScale,
         8,
         false,
       );
       const haloGeometry = new THREE.TubeGeometry(
         curve,
         ARC_TUBULAR_SEGMENTS,
-        ARC_HALO_RADIUS,
+        ARC_HALO_RADIUS * tubeScale,
         8,
         false,
       );
@@ -2353,8 +2606,8 @@ export class GlobeRenderer {
     const activeIndex = frame.activeStopIndex;
     const isStopPhase = frame.phase === "stop";
 
-    // While parked, the airliner itself marks the active stop; a beacon there
-    // would sit between the camera and wash the plane out.
+    // While parked, the vehicle itself marks the active stop; a beacon there
+    // would sit between the camera and wash the vehicle out.
     const hideActivePin = isStopPhase && frame.planePosition !== null;
     const activePinIndex = activeIndex >= 0 ? (this.pinIndexByStopIndex[activeIndex] ?? -1) : -1;
     const visitedPins = new Set<number>();
@@ -2364,6 +2617,12 @@ export class GlobeRenderer {
         if (pinIndex !== undefined && pinIndex >= 0) visitedPins.add(pinIndex);
       }
     }
+    // Only flight can bring the camera inside the stop distance; keep pins
+    // visually constant there and leave stop/outro framing untouched.
+    const pinDepthComp =
+      frame.phase === "flight"
+        ? clamp((frame.cameraDistance - 1) / STOP_DEPTH, PIN_DEPTH_SCALE_MIN, 1)
+        : 1;
 
     for (let i = 0; i < this.pins.length; i++) {
       const pin = this.pins[i];
@@ -2381,7 +2640,8 @@ export class GlobeRenderer {
 
       const pulse = isActive ? 1 + 0.1 * Math.sin(frame.pauseProgress * Math.PI * 4) : 1;
       const baseScale = isActive ? 0.046 : 0.034;
-      pin.sprite.scale.setScalar(baseScale * pulse);
+      pin.sprite.scale.setScalar(baseScale * pulse * pinDepthComp);
+      pin.core.scale.setScalar(pinDepthComp);
     }
 
     const activeStop = activeIndex >= 0 ? stops[activeIndex] : undefined;
@@ -2435,13 +2695,54 @@ export class GlobeRenderer {
     if (!planePosition) {
       this.planeGroup.visible = false;
       this.shadowGroup.visible = false;
+      this.vehicleSprite.visible = false;
       return;
     }
+
+    const activeIndex = frame.activeStopIndex;
+    const activeStop = activeIndex >= 0 ? stops[activeIndex] : undefined;
+    const transport = activeStop ? stopTransport(activeStop) : "plane";
 
     const up = this.tmpA;
     const north = this.tmpB;
     const east = this.tmpC;
     this.computeSurfaceBasis(planePosition.lat, planePosition.lng, up, north, east);
+
+    const planeAltitude = Math.max(0, planePosition.altitude);
+    const apparentDepth = Math.max(VEHICLE_DEPTH_FLOOR, frame.cameraDistance - (1 + planeAltitude));
+    const from = frame.legIndex >= 0 ? stops[frame.legIndex] : undefined;
+    const to = frame.legIndex >= 0 ? stops[frame.legIndex + 1] : undefined;
+    const arcCoreRadius =
+      from && to
+        ? ARC_CORE_RADIUS * arcTubeScaleForLeg(haversineDistanceKm(from, to))
+        : ARC_CORE_RADIUS;
+
+    if (transport !== "plane") {
+      this.planeGroup.visible = false;
+      this.shadowGroup.visible = false;
+      this.vehicleSprite.material = this.getVehicleIconMaterial(transport);
+      const baseScale = clamp(
+        VEHICLE_ICON_APPARENT_SCALE * apparentDepth,
+        VEHICLE_ICON_MIN_SCALE,
+        VEHICLE_ICON_MAX_SCALE,
+      );
+      const pulse =
+        frame.phase === "stop" ? 1 + 0.08 * Math.sin(frame.pauseProgress * Math.PI * 4) : 1;
+      this.vehicleSprite.visible = true;
+      this.vehicleSprite.scale.setScalar(baseScale * pulse);
+      this.vehicleSprite.position
+        .copy(up)
+        .multiplyScalar(
+          1 +
+            planeAltitude +
+            ARC_BASE_LIFT +
+            arcCoreRadius +
+            baseScale * pulse * VEHICLE_ICON_ANCHOR_OFFSET,
+        );
+      return;
+    }
+
+    this.vehicleSprite.visible = false;
 
     const bearing = frame.planeBearingRad;
     const flatForward = this.tmpD
@@ -2451,10 +2752,8 @@ export class GlobeRenderer {
       .normalize();
 
     let forward = flatForward;
-    const from = frame.legIndex >= 0 ? stops[frame.legIndex] : undefined;
-    const to = frame.legIndex >= 0 ? stops[frame.legIndex + 1] : undefined;
     if (frame.phase === "flight" && from && to) {
-      const peakAltitude = legPeakAltitude(haversineDistanceKm(from, to));
+      const peakAltitude = peakAltitudeForLeg(haversineDistanceKm(from, to));
       const travel = clamp(frame.legTravelProgress, 0, 1);
       const epsilon = 0.003;
       const start = Math.max(0, travel - epsilon);
@@ -2469,15 +2768,13 @@ export class GlobeRenderer {
       }
     }
 
-    const planeAltitude = Math.max(0, planePosition.altitude);
-    const apparentDepth = Math.max(0.42, frame.cameraDistance - (1 + planeAltitude));
-    const scale = clamp(PLANE_APPARENT_SCALE * apparentDepth, 0.02, 0.11);
+    const scale = clamp(PLANE_APPARENT_SCALE * apparentDepth, PLANE_MIN_SCALE, 0.11);
 
     this.planeGroup.visible = true;
     this.planeGroup.scale.setScalar(scale);
     this.planeGroup.position
       .copy(up)
-      .multiplyScalar(1 + planeAltitude + ARC_BASE_LIFT + ARC_CORE_RADIUS + 0.102 * scale);
+      .multiplyScalar(1 + planeAltitude + ARC_BASE_LIFT + arcCoreRadius + 0.102 * scale);
     this.orientGroup(this.planeGroup, up, forward);
 
     this.shadowGroup.visible = true;

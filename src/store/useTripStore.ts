@@ -8,14 +8,17 @@ import {
   clampSpeedScale,
   createStopId,
   DEFAULT_TRIP_TITLE,
+  isStopTransport,
   PACE_SPEED_PRESETS,
   paceForSpeedScale,
+  stopTransport,
 } from "@/types";
 import type {
   ExportFps,
   ExportResolution,
   LocationOption,
   PaceMode,
+  StopTransport,
   ThemeMode,
   TripStop,
 } from "@/types";
@@ -39,6 +42,7 @@ export interface TripStore {
   removeStop: (id: string) => void;
   reorderStops: (fromIndex: number, toIndex: number) => void;
   updateStopTime: (id: string, time: { month?: number; year?: number }) => void;
+  setStopTransport: (id: string, transport: StopTransport) => void;
   replaceStopLocation: (id: string, location: LocationOption) => void;
   setTheme: (theme: ThemeMode) => void;
   setPace: (pace: PaceMode) => void;
@@ -159,6 +163,22 @@ export const useTripStore = create<TripStore>()(
             return next;
           }),
         })),
+
+      setStopTransport: (id, transport) =>
+        set((state) => {
+          const requested = isStopTransport(transport) ? transport : "plane";
+          const current = state.stops.find((stop) => stop.id === id);
+          if (!current || stopTransport(current) === requested) return state;
+          return {
+            stops: state.stops.map((stop) => {
+              if (stop.id !== id) return stop;
+              const next: TripStop = { ...stop };
+              if (requested === "plane") delete next.transport;
+              else next.transport = requested;
+              return next;
+            }),
+          };
+        }),
 
       replaceStopLocation: (id, location) =>
         set((state) => {

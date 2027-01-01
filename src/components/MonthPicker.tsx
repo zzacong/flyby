@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import { COMPACT_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 
+import { popoverStyle } from "./popover";
 import { focusTrigger } from "./studio";
 
 export interface StopTimeValue {
@@ -58,26 +59,6 @@ const POPOVER_WIDTH = 248;
 const COARSE_POPOVER_WIDTH = 328;
 const COARSE_POINTER_QUERY = "(pointer: coarse)";
 
-function popoverStyle(
-  rect: { left: number; right: number; top: number; bottom: number },
-  placement: "bottom" | "top",
-  width: number,
-): CSSProperties {
-  const left = Math.min(
-    Math.max(8, rect.right - width),
-    Math.max(8, window.innerWidth - width - 8),
-  );
-  return placement === "top"
-    ? {
-        position: "fixed",
-        left,
-        bottom: window.innerHeight - rect.top + 10,
-        width,
-        zIndex: 97,
-      }
-    : { position: "fixed", left, top: rect.bottom + 10, width, zIndex: 97 };
-}
-
 export function MonthPicker({
   stopName,
   month,
@@ -102,7 +83,11 @@ export function MonthPicker({
         element.focus({ preventScroll: true });
       } else {
         const rect = anchorRef.current?.getBoundingClientRect();
-        if (rect) setPosition(popoverStyle(rect, placement, popoverWidth));
+        if (rect) {
+          setPosition(
+            popoverStyle(rect, placement, popoverWidth, element.offsetHeight || undefined),
+          );
+        }
         (monthRef.current ?? element.querySelector<HTMLSelectElement>("select"))?.focus();
       }
 
