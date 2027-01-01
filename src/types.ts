@@ -5,11 +5,24 @@ export type PaceMode = "snappy" | "normal" | "cinematic";
 export const SPEED_SCALE_MIN = 0.5;
 export const SPEED_SCALE_MAX = 2.5;
 
+export const PACE_SPEED_PRESETS: Readonly<Record<PaceMode, number>> = {
+  cinematic: 0.7,
+  normal: 1,
+  snappy: 1.4,
+};
+
 export function clampSpeedScale(scale: number): number {
   if (!Number.isFinite(scale)) return 1;
   if (scale < SPEED_SCALE_MIN) return SPEED_SCALE_MIN;
   if (scale > SPEED_SCALE_MAX) return SPEED_SCALE_MAX;
   return scale;
+}
+
+export function paceForSpeedScale(scale: number): PaceMode | null {
+  for (const [pace, preset] of Object.entries(PACE_SPEED_PRESETS) as [PaceMode, number][]) {
+    if (Math.abs(scale - preset) < 0.001) return pace;
+  }
+  return null;
 }
 
 export interface LatLng {

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
 import { SAMPLE_STOPS } from "@/data/locations";
-import { clampSpeedScale } from "@/types";
+import { clampSpeedScale, PACE_SPEED_PRESETS, paceForSpeedScale } from "@/types";
 import type { LocationOption, PaceMode, ThemeMode, TripStop } from "@/types";
 
 const DEFAULT_TITLE = "2026 Flights";
@@ -152,8 +152,12 @@ export const useTripStore = create<TripStore>()(
         }),
 
       setTheme: (theme) => set({ theme }),
-      setPace: (pace) => set({ pace }),
-      setSpeedScale: (scale) => set({ speedScale: Math.round(clampSpeedScale(scale) * 10) / 10 }),
+      setPace: (pace) => set({ pace, speedScale: PACE_SPEED_PRESETS[pace] }),
+      setSpeedScale: (scale) => {
+        const next = Math.round(clampSpeedScale(scale) * 10) / 10;
+        const matched = paceForSpeedScale(next);
+        set((state) => ({ speedScale: next, pace: matched ?? state.pace }));
+      },
       setShowSafeZones: (showSafeZones) => set({ showSafeZones }),
 
       loadSample: () =>

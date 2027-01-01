@@ -1,4 +1,4 @@
-import { clampSpeedScale } from "@/types";
+import { clampSpeedScale, PACE_SPEED_PRESETS } from "@/types";
 import type {
   LatLng,
   PaceMode,
@@ -22,12 +22,6 @@ export type {
 const EARTH_RADIUS_KM = 6371.0088;
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
-
-export const PACE_MULTIPLIERS: Readonly<Record<PaceMode, number>> = {
-  snappy: 0.72,
-  normal: 1,
-  cinematic: 1.4,
-};
 
 const INITIAL_STOP_BASE_SEC = 1.0;
 const ARRIVAL_STOP_BASE_SEC = 0.95;
@@ -335,11 +329,10 @@ function collectVisited(stops: readonly TripStop[], lastStopIndex: number): stri
 export function buildTimeline(
   stops: readonly TripStop[],
   pace: PaceMode,
-  speedScale = 1,
+  speedScale?: number,
 ): TripTimeline {
-  const paceMultiplier = PACE_MULTIPLIERS[pace] ?? 1;
-  const clampedSpeedScale = clampSpeedScale(speedScale);
-  const effectiveDurationMultiplier = paceMultiplier / clampedSpeedScale;
+  const clampedSpeedScale = clampSpeedScale(speedScale ?? PACE_SPEED_PRESETS[pace] ?? 1);
+  const effectiveDurationMultiplier = 1 / clampedSpeedScale;
   const stopList: TripStop[] = stops.map((stop) => ({ ...stop }));
   const legDistancesKm: number[] = [];
   for (let i = 0; i < stopList.length - 1; i++) {
@@ -354,7 +347,7 @@ export function buildTimeline(
   if (stopList.length === 0) {
     return {
       pace,
-      paceMultiplier,
+      paceMultiplier: effectiveDurationMultiplier,
       speedScale: clampedSpeedScale,
       stops: [],
       segments: [],
@@ -372,7 +365,7 @@ export function buildTimeline(
     const segments: TimelineSegment[] = [{ kind: "stop", startSec: 0, durationSec, stopIndex: 0 }];
     return {
       pace,
-      paceMultiplier,
+      paceMultiplier: effectiveDurationMultiplier,
       speedScale: clampedSpeedScale,
       stops: stopList,
       segments,
@@ -422,7 +415,7 @@ export function buildTimeline(
 
   return {
     pace,
-    paceMultiplier,
+    paceMultiplier: effectiveDurationMultiplier,
     speedScale: clampedSpeedScale,
     stops: stopList,
     segments,

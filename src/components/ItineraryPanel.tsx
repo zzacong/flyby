@@ -14,6 +14,7 @@ import { useTripStore } from "@/store/useTripStore";
 import {
   clampSpeedScale,
   formatStopTime,
+  paceForSpeedScale,
   SPEED_SCALE_MAX,
   SPEED_SCALE_MIN,
   type LocationOption,
@@ -326,7 +327,6 @@ function ItineraryPanelComponent({
   const title = useTripStore((state) => state.title);
   const stops = useTripStore((state) => state.stops);
   const theme = useTripStore((state) => state.theme);
-  const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
   const setTitle = useTripStore((state) => state.setTitle);
   const addStop = useTripStore((state) => state.addStop);
@@ -664,17 +664,20 @@ function ItineraryPanelComponent({
               aria-label="Pace"
               className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F4F8] p-0.75"
             >
-              {PACE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={pace === option.value}
-                  onClick={() => setPace(option.value)}
-                  className={segmentClass(pace === option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
+              {PACE_OPTIONS.map((option) => {
+                const isSelected = paceForSpeedScale(speedScale) === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setPace(option.value)}
+                    className={segmentClass(isSelected)}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
