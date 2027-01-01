@@ -234,23 +234,42 @@ function computeOutroStats(stops: TripStop[], frame: TimelineFrameState): OutroS
   };
 }
 
-function buildOutroModel(
-  title: string,
-  stops: TripStop[],
-  frame: TimelineFrameState,
-): DetailStackModel {
+interface OutroModel {
+  title: string;
+  flags: string[];
+  overflowFlags: number;
+  distanceText: string;
+  countryValue: string;
+  countryLabel: string;
+  flightValue: string;
+  flightLabel: string;
+}
+
+const MAX_OUTRO_FLAGS = 10;
+
+function buildOutroModel(title: string, stops: TripStop[], frame: TimelineFrameState): OutroModel {
   const stats = computeOutroStats(stops, frame);
-  const headlineText = title.trim() || "Trip Summary";
-  const countryLabel = pluralize(stats.countries, "country", "countries");
-  const flightLabel = pluralize(stats.flights, "flight", "flights");
+  const flags: string[] = [];
+  const seen = new Set<string>();
+  for (const stop of stops) {
+    const flag = stop.flag.trim();
+    if (!flag) continue;
+    const key = stop.isoNumeric.trim() || stop.country.trim().toLowerCase() || flag;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    flags.push(flag);
+  }
+  const visibleFlags = flags.slice(0, MAX_OUTRO_FLAGS);
 
   return {
-    eyebrowLeft: "COMPLETE",
-    eyebrowRight: normalizedTitle(title, "TRIP SUMMARY"),
-    flag: "",
-    headline: [{ text: headlineText, weight: 800, color: "#FFFFFF" }],
-    dateLabel: "",
-    statsText: `${countryLabel} · ${flightLabel} · ${formatDistanceKm(stats.distanceKm)} km`,
+    title: title.trim() || "Trip Summary",
+    flags: visibleFlags,
+    overflowFlags: Math.max(0, flags.length - visibleFlags.length),
+    distanceText: formatDistanceKm(stats.distanceKm),
+    countryValue: String(stats.countries),
+    countryLabel: stats.countries === 1 ? "country" : "countries",
+    flightValue: String(stats.flights),
+    flightLabel: stats.flights === 1 ? "flight" : "flights",
   };
 }
 
@@ -566,12 +585,7 @@ function measureDetailStack(
 }
 
 function detailStackTopLimit(layout: DetailStackLayout): number {
-  return (
-    layout.fullDetailsTop -
-    layout.gapEyebrow -
-    layout.eyebrowHeight -
-    layout.gapEyebrow
-  );
+  return layout.fullDetailsTop - layout.gapEyebrow - layout.eyebrowHeight - layout.gapEyebrow;
 }
 
 function drawDetailStack(
@@ -970,6 +984,235 @@ function drawSafeZones(
   drawGuideBadge(ctx, s, "REELS UI 16%", rightX + 19 * s, height * 0.4, Math.PI / 2, "center");
 }
 
+// ── Outro layout ────────────────────────────────────────────────────────────
+
+function progressReveal(progress: number, start: number, end: number): number {
+  if (end <= start) return progress >= end ? 1 : 0;
+  return easeOutCubic(clamp((progress - start) / (end - start), 0, 1));
+}
+
+function drawOutroHeader(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  s: number,
+  model: OutroModel,
+  progress: number,
+): void {
+  const centerX = width / 2;
+  const maxWidth = width - 40 * s;
+  const titleReveal = progressReveal(progress, 0.06, 0.32);
+  const flagsReveal = progressReveal(progress, 0.14, 0.4);
+  const titleCenterY = height * 0.145;
+  const titleSize = fitFontSize(ctx, model.title, 800, 30 * s, 18 * s, maxWidth);
+
+  if (titleReveal > 0.001) {
+    ctx.save();
+    ctx.globalAlpha = titleReveal;
+    ctx.translate(0, (1 - titleReveal) * 10 * s);
+    setLetterSpacing(ctx, "0px");
+    ctx.font = fontString(800, titleSize);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(2, 6, 23, 0.65)";
+    ctx.shadowBlur = 18 * s;
+    ctx.shadowOffsetY = 3 * s;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(model.title, centerX, titleCenterY, maxWidth);
+    ctx.restore();
+  }
+
+  if (flagsReveal <= 0.001) return;
+  if (model.flags.length === 0 && model.overflowFlags === 0) return;
+
+  const flagBaseSize = 18 * s;
+  const gapBase = 8 * s;
+  const overflowBaseSize = 13 * s;
+  const overflowText = model.overflowFlags > 0 ? `+${model.overflowFlags}` : "";
+
+  const measureRow = (flagSize: number, overflowSize: number, gap: number) => {
+    ctx.save();
+    ctx.font = fontString(400, flagSize, EMOJI_FONT_STACK);
+    setLetterSpacing(ctx, "0px");
+    const flagWidths = model.flags.map((flag) => ctx.measureText(flag).width);
+    let overflowWidth = 0;
+    if (overflowText) {
+      ctx.font = fontString(600, overflowSize);
+      overflowWidth = ctx.measureText(overflowText).width;
+    }
+    ctx.restore();
+    const itemsWidth = flagWidths.reduce((sum, w) => sum + w, 0) + overflowWidth;
+    const itemCount = model.flags.length + (overflowText ? 1 : 0);
+    const total = itemsWidth + Math.max(0, itemCount - 1) * gap;
+    return { flagWidths, overflowWidth, total };
+  };
+
+  let flagSize = flagBaseSize;
+  let overflowSize = overflowBaseSize;
+  let gap = gapBase;
+  let row = measureRow(flagSize, overflowSize, gap);
+  if (row.total > maxWidth && row.total > 0) {
+    const scale = maxWidth / row.total;
+    flagSize *= scale;
+    overflowSize *= scale;
+    gap *= scale;
+    row = measureRow(flagSize, overflowSize, gap);
+  }
+
+  const flagCenterY = titleCenterY + titleSize * 0.5 + 10 * s + flagSize * 0.5;
+
+  ctx.save();
+  ctx.globalAlpha = flagsReveal;
+  ctx.translate(0, (1 - flagsReveal) * 8 * s);
+  let cursorX = centerX - row.total / 2;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(2, 6, 23, 0.5)";
+  ctx.shadowBlur = 8 * s;
+  ctx.shadowOffsetY = 1.5 * s;
+
+  for (let i = 0; i < model.flags.length; i++) {
+    const flag = model.flags[i];
+    if (!flag) continue;
+    ctx.font = fontString(400, flagSize, EMOJI_FONT_STACK);
+    setLetterSpacing(ctx, "0px");
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(flag, cursorX, flagCenterY);
+    cursorX += (row.flagWidths[i] ?? 0) + gap;
+  }
+
+  if (overflowText) {
+    ctx.font = fontString(600, overflowSize);
+    setLetterSpacing(ctx, "0px");
+    ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+    ctx.fillText(overflowText, cursorX, flagCenterY + 0.5 * s);
+  }
+  ctx.restore();
+}
+
+interface OutroStatColumn {
+  value: string;
+  label: string;
+}
+
+function drawOutroStatsStrip(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  s: number,
+  model: OutroModel,
+  progress: number,
+): void {
+  if (progress <= 0.19) return;
+
+  const columns: OutroStatColumn[] = [
+    { value: model.distanceText, label: "km flown" },
+    { value: model.countryValue, label: model.countryLabel },
+    { value: model.flightValue, label: model.flightLabel },
+  ];
+  const centerX = width / 2;
+  const stripCenterY = height * 0.82;
+  const maxStripWidth = width - 44 * s;
+  const valueBaseSize = 22 * s;
+  const labelBaseSize = 10.5 * s;
+  const valueGap = 5 * s;
+  const dividerHeight = 28 * s;
+  const valueTracking = 0;
+  const labelTracking = 0.06 * labelBaseSize;
+
+  const measureAt = (text: string, weight: number, size: number, trackingPx: number) => {
+    ctx.save();
+    ctx.font = fontString(weight, size);
+    setLetterSpacing(ctx, `${trackingPx.toFixed(2)}px`);
+    const measured = ctx.measureText(text).width;
+    ctx.restore();
+    return measured;
+  };
+
+  let maxNaturalWidth = 0;
+  for (const column of columns) {
+    const valueWidth = measureAt(column.value, 800, valueBaseSize, valueTracking);
+    const labelWidth = measureAt(column.label, 600, labelBaseSize, labelTracking);
+    maxNaturalWidth = Math.max(maxNaturalWidth, valueWidth, labelWidth);
+  }
+  const columnWidth = Math.min(maxStripWidth / 3, Math.max(92 * s, maxNaturalWidth + 30 * s));
+  const columnTextWidth = Math.max(1, columnWidth - 16 * s);
+
+  let valueSize = valueBaseSize;
+  let labelSize = labelBaseSize;
+  for (const column of columns) {
+    valueSize = Math.min(
+      valueSize,
+      fitFontSize(ctx, column.value, 800, valueBaseSize, 14 * s, columnTextWidth),
+    );
+    labelSize = Math.min(
+      labelSize,
+      fitFontSize(ctx, column.label, 600, labelBaseSize, 8 * s, columnTextWidth),
+    );
+  }
+  const effectiveLabelTracking = (labelTracking / labelBaseSize) * labelSize;
+
+  const valueLineHeight = valueSize * 1.1;
+  const labelLineHeight = labelSize * 1.35;
+  const blockHeight = valueLineHeight + valueGap + labelLineHeight;
+  const blockTop = stripCenterY - blockHeight / 2;
+  const valueCenterY = blockTop + valueLineHeight / 2;
+  const labelCenterY = blockTop + valueLineHeight + valueGap + labelLineHeight / 2;
+
+  const dividerWidth = Math.max(1, s);
+  for (let i = 0; i < 2; i++) {
+    const reveal = progressReveal(progress, 0.24 + i * 0.08, 0.52 + i * 0.08);
+    if (reveal <= 0.001) continue;
+    const dividerX = Math.round(centerX + (i - 0.5) * columnWidth);
+    ctx.save();
+    ctx.globalAlpha = reveal;
+    ctx.translate(0, (1 - reveal) * 8 * s);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.lineWidth = dividerWidth;
+    ctx.beginPath();
+    ctx.moveTo(dividerX, stripCenterY - dividerHeight / 2);
+    ctx.lineTo(dividerX, stripCenterY + dividerHeight / 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (let i = 0; i < columns.length; i++) {
+    const column = columns[i];
+    if (!column) continue;
+    const reveal = progressReveal(progress, 0.2 + i * 0.08, 0.48 + i * 0.08);
+    if (reveal <= 0.001) continue;
+    const columnX = centerX + (i - 1) * columnWidth;
+
+    ctx.save();
+    ctx.globalAlpha = reveal;
+    ctx.translate(0, (1 - reveal) * 12 * s);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.save();
+    setLetterSpacing(ctx, `${valueTracking.toFixed(2)}px`);
+    ctx.font = fontString(800, valueSize);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
+    ctx.shadowBlur = 10 * s;
+    ctx.shadowOffsetY = 2 * s;
+    ctx.fillText(column.value, columnX, valueCenterY, columnTextWidth);
+    ctx.restore();
+
+    ctx.save();
+    setLetterSpacing(ctx, `${effectiveLabelTracking.toFixed(2)}px`);
+    ctx.font = fontString(600, labelSize);
+    ctx.fillStyle = "rgba(226, 232, 240, 0.68)";
+    ctx.shadowColor = "rgba(2, 6, 23, 0.4)";
+    ctx.shadowBlur = 4 * s;
+    ctx.shadowOffsetY = 1 * s;
+    ctx.fillText(column.label, columnX, labelCenterY, columnTextWidth);
+    ctx.restore();
+
+    ctx.restore();
+  }
+}
+
 // ── Public entry point ──────────────────────────────────────────────────────
 
 export function renderHudOverlay(
@@ -1072,17 +1315,14 @@ export function renderHudOverlay(
       }
     }
   } else if (frame.phase === "outro") {
-    const fade = smoothstep(0.08, 0.42, frame.outroProgress);
-    if (fade > 0.001) {
-      drawBottomScrim(ctx, width, height, fade);
-      const model = buildOutroModel(title, stops, frame);
-      drawDetailStack(ctx, width, height, s, model, {
-        alpha: fade,
-        detailAlpha: fade,
-        detailReveal: 1,
-        slideY: (1 - easeOutCubic(fade)) * 14 * s,
-      });
+    const progress = clamp(frame.outroProgress, 0, 1);
+    const scrimReveal = progressReveal(progress, 0.02, 0.34);
+    if (scrimReveal > 0.001) {
+      drawBottomScrim(ctx, width, height, scrimReveal);
     }
+    const model = buildOutroModel(title, stops, frame);
+    drawOutroHeader(ctx, width, height, s, model, progress);
+    drawOutroStatsStrip(ctx, width, height, s, model, progress);
   }
 
   if (showSafeZones) {

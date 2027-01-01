@@ -84,6 +84,12 @@ export function easeInOutSine(t: number): number {
   return (1 - Math.cos(Math.PI * x)) / 2;
 }
 
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  if (edge1 <= edge0) return value >= edge1 ? 1 : 0;
+  const x = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
 // ── Great-circle math ───────────────────────────────────────────────────────
 
 export function haversineDistanceKm(a: LatLng, b: LatLng): number {
@@ -225,25 +231,82 @@ function peakAltitudeForLeg(distanceKm: number): number {
   return LEG_ALTITUDE_BASE + LEG_ALTITUDE_EXTRA * scaled;
 }
 
+interface OverviewSample {
+  x: number;
+  y: number;
+  z: number;
+  weight: number;
+}
+
+type Vec3Tuple = [number, number, number];
+
+const OVERVIEW_LEG_SAMPLES = 9;
+const OVERVIEW_FIBONACCI_CANDIDATES = 72;
+const OVERVIEW_STOP_WEIGHT = 2;
+const OVERVIEW_LEG_SAMPLE_WEIGHT = 1;
+const OVERVIEW_FRONT_EDGE = 0.12;
+const OVERVIEW_FULL_VISIBILITY = 0.65;
+const OVERVIEW_POLAR_PENALTY = 0.02;
+
 function computeOverviewCenter(stops: readonly TripStop[]): LatLng {
   if (stops.length === 0) return { lat: 20, lng: 0 };
 
-  let x = 0;
-  let y = 0;
-  let z = 0;
+  const samples: OverviewSample[] = [];
+  const candidates: Vec3Tuple[] = [];
+
   for (const stop of stops) {
-    const [vx, vy, vz] = latLngToVec3(stop.lat, stop.lng, 1);
-    x += vx;
-    y += vy;
-    z += vz;
+    const [x, y, z] = latLngToVec3(stop.lat, stop.lng, 1);
+    samples.push({ x, y, z, weight: OVERVIEW_STOP_WEIGHT });
+    candidates.push([x, y, z]);
   }
 
-  const length = Math.hypot(x, y, z);
-  if (length < 1e-6) {
+  for (let i = 0; i < stops.length - 1; i++) {
+    const from = stops[i];
+    const to = stops[i + 1];
+    if (!from || !to) continue;
+
+    for (let k = 1; k <= OVERVIEW_LEG_SAMPLES; k++) {
+      const point = slerpLatLng(from, to, k / (OVERVIEW_LEG_SAMPLES + 1));
+      const [x, y, z] = latLngToVec3(point.lat, point.lng, 1);
+      samples.push({ x, y, z, weight: OVERVIEW_LEG_SAMPLE_WEIGHT });
+    }
+
+    const midpoint = slerpLatLng(from, to, 0.5);
+    candidates.push(latLngToVec3(midpoint.lat, midpoint.lng, 1));
+  }
+
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < OVERVIEW_FIBONACCI_CANDIDATES; i++) {
+    const y = 1 - (2 * i + 1) / OVERVIEW_FIBONACCI_CANDIDATES;
+    const ring = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * i;
+    candidates.push([Math.cos(theta) * ring, y, Math.sin(theta) * ring]);
+  }
+
+  let best: Vec3Tuple | undefined;
+  let bestScore = -Infinity;
+  for (const candidate of candidates) {
+    const [cx, cy, cz] = candidate;
+    let score = 0;
+    for (const sample of samples) {
+      const dot = cx * sample.x + cy * sample.y + cz * sample.z;
+      if (dot > OVERVIEW_FRONT_EDGE) {
+        score += sample.weight * smoothstep(OVERVIEW_FRONT_EDGE, OVERVIEW_FULL_VISIBILITY, dot);
+      }
+    }
+    const lat = Math.asin(clamp(cy, -1, 1)) * RAD2DEG;
+    score -= OVERVIEW_POLAR_PENALTY * (lat / 90) ** 2;
+    if (score > bestScore) {
+      bestScore = score;
+      best = candidate;
+    }
+  }
+
+  if (!best) {
     const last = stops[stops.length - 1];
     return last ? { lat: last.lat, lng: last.lng } : { lat: 20, lng: 0 };
   }
-  return vec3ToLatLng(x / length, y / length, z / length);
+  return vec3ToLatLng(best[0], best[1], best[2]);
 }
 
 function collectVisited(stops: readonly TripStop[], lastStopIndex: number): string[] {
