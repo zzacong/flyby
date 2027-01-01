@@ -209,7 +209,7 @@ function PreviewStageComponent({
     >
       <div aria-hidden className="stage-dots pointer-events-none absolute inset-0" />
 
-      <div className="pointer-events-none absolute top-6 right-5 left-5 z-[2] flex items-center justify-between gap-4 text-[10.5px] font-bold tracking-[0.14em] text-[#5C6E86] uppercase select-none lg:top-7 lg:right-[34px] lg:left-[34px]">
+      <div className="pointer-events-none absolute top-6 right-5 left-5 z-2 flex items-center justify-between gap-4 text-[10.5px] font-bold tracking-[0.14em] text-[#5C6E86] uppercase select-none lg:top-7 lg:right-8.5 lg:left-8.5">
         <span className="inline-flex items-center gap-2 whitespace-nowrap">
           <span aria-hidden className="live-dot size-1.5 rounded-full bg-cobalt" />
           Live preview
@@ -217,11 +217,11 @@ function PreviewStageComponent({
         <span className="whitespace-nowrap">9:16 · 1080×1920</span>
       </div>
 
-      <div className="relative z-[1] flex w-full flex-1 flex-col items-center justify-center gap-[18px] px-5 pt-[70px] pb-20 lg:px-6 lg:pt-0 lg:pb-0">
+      <div className="relative z-1 flex w-full flex-1 flex-col items-center justify-center gap-4.5 px-5 pt-17.5 pb-20 lg:px-6 lg:pt-0 lg:pb-0">
         <div
           ref={handleFrameRef}
           data-theme={theme}
-          className="relative isolate aspect-[9/16] w-[min(max(calc((100dvh_-_190px)*0.5625),200px),82%,400px)] [transform:translateZ(0)] overflow-hidden rounded-[28px] bg-[#0F172A] shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_2px_4px_rgba(15,23,42,0.05),0_18px_32px_-12px_rgba(15,23,42,0.18),0_52px_92px_-30px_rgba(15,23,42,0.4)] max-lg:w-[min(86vw,340px)]"
+          className="relative isolate aspect-9/16 w-[min(max(calc((100dvh-190px)*0.5625),200px),82%,400px)] transform-[translateZ(0)] overflow-hidden rounded-[28px] bg-ink shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_2px_4px_rgba(15,23,42,0.05),0_18px_32px_-12px_rgba(15,23,42,0.18),0_52px_92px_-30px_rgba(15,23,42,0.4)] max-lg:w-[min(86vw,340px)]"
         >
           <div
             ref={handleGlobeHostRef}
@@ -232,7 +232,7 @@ function PreviewStageComponent({
           <canvas
             ref={handleHudCanvasRef}
             aria-hidden
-            className="pointer-events-none absolute inset-0 z-[2] block h-full w-full"
+            className="pointer-events-none absolute inset-0 z-2 block h-full w-full"
           />
 
           {!hasStops && (
@@ -241,7 +241,7 @@ function PreviewStageComponent({
                 aria-hidden
                 className="grid size-12 place-items-center rounded-full bg-white/10 text-blue-200 ring-1 ring-white/15"
               >
-                <MapPin className="size-[22px]" strokeWidth={1.8} />
+                <MapPin className="size-5.5" strokeWidth={1.8} />
               </span>
               <div>
                 <p className="font-serif text-[26px] leading-tight font-medium tracking-[-0.02em] italic">
@@ -256,7 +256,7 @@ function PreviewStageComponent({
                 onClick={loadSample}
                 className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                <Sparkles className="size-[15px]" aria-hidden />
+                <Sparkles className="size-3.75" aria-hidden />
                 Load sample trip
               </button>
             </div>
@@ -275,17 +275,12 @@ function PreviewStageComponent({
             aria-label={playing ? "Pause reel preview" : "Play reel preview"}
             aria-pressed={playing}
             className={cn(
-              "grid size-[38px] shrink-0 place-items-center rounded-full text-white transition-all active:scale-95 disabled:cursor-default disabled:bg-[#CBD5E1] disabled:active:scale-100",
+              "grid size-9.5 shrink-0 place-items-center rounded-full text-white transition-all active:scale-95 disabled:cursor-default disabled:bg-[#CBD5E1] disabled:active:scale-100",
               playing ? "bg-cobalt hover:bg-cobalt-dark" : "bg-ink hover:bg-cobalt",
             )}
           >
             {playing ? (
-              <svg
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden
-                className="block size-[17px]"
-              >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className="block size-4.25">
                 <rect x="6.5" y="5" width="3.8" height="14" rx="1.2" />
                 <rect x="13.7" y="5" width="3.8" height="14" rx="1.2" />
               </svg>
@@ -294,25 +289,25 @@ function PreviewStageComponent({
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 aria-hidden
-                className="block size-[17px] translate-x-[1px]"
+                className="block size-4.25 translate-x-px"
               >
                 <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2Z" />
               </svg>
             )}
           </button>
 
-          <div className="flex min-w-0 flex-1 basis-[136px] flex-col justify-center gap-0.5 px-1">
-            <div className="relative flex h-4 items-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-cobalt/60 has-[:focus-visible]:ring-offset-2">
+          <div className="flex min-w-0 flex-1 basis-34 flex-col justify-center gap-0.5 px-1">
+            <div className="relative flex h-4 items-center rounded-full has-focus-visible:ring-2 has-focus-visible:ring-cobalt/60 has-focus-visible:ring-offset-2">
               <div
                 aria-hidden
-                className="pointer-events-none relative h-[3px] w-full rounded-full bg-[#E2E8F0]"
+                className="pointer-events-none relative h-0.75 w-full rounded-full bg-[#E2E8F0]"
               >
                 <div
                   className="absolute inset-y-0 left-0 rounded-full bg-ink"
                   style={{ width: `${progressPct}%` }}
                 />
                 <span
-                  className="absolute top-1/2 size-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink shadow-[0_1px_4px_rgba(15,23,42,0.35)]"
+                  className="absolute top-1/2 size-2.75 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink shadow-[0_1px_4px_rgba(15,23,42,0.35)]"
                   style={{ left: `${progressPct}%` }}
                 />
               </div>
@@ -345,14 +340,14 @@ function PreviewStageComponent({
                     aria-label={`Jump to stop ${index + 1}: ${stop.name}`}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={() => jumpToStop(index)}
-                    className="group/dot grid h-[18px] w-4 shrink-0 place-items-center rounded-[5px]"
+                    className="group/dot grid h-4.5 w-4 shrink-0 place-items-center rounded-[5px]"
                   >
                     <span
                       className={cn(
-                        "block h-[7px] rounded-full transition-all duration-200",
+                        "block h-1.75 rounded-full transition-all duration-200",
                         isCurrent
-                          ? "w-[18px] bg-cobalt"
-                          : "w-[7px] bg-[#8494A8] group-hover/dot:bg-muted",
+                          ? "w-4.5 bg-cobalt"
+                          : "w-1.75 bg-[#8494A8] group-hover/dot:bg-muted",
                       )}
                     />
                   </button>
@@ -373,13 +368,13 @@ function PreviewStageComponent({
             title="Preview Instagram Reels safe zones (never baked into export)"
             onClick={() => setShowSafeZones(!showSafeZones)}
             className={cn(
-              "inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full pr-3 pl-2.5 text-xs font-semibold whitespace-nowrap transition-colors",
+              "inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full pr-3 pl-2.5 text-xs font-semibold whitespace-nowrap transition-colors",
               showSafeZones
                 ? "bg-[#EAF1FF] text-cobalt-dark"
                 : "text-muted hover:bg-[#F1F5F9] hover:text-ink",
             )}
           >
-            <Scan className="block size-[14px]" strokeWidth={2} aria-hidden />
+            <Scan className="block size-3.5" strokeWidth={2} aria-hidden />
             Safe zone
           </button>
         </div>

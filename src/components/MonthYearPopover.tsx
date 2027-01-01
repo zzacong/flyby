@@ -41,7 +41,7 @@ function yearOptions(selected?: number): number[] {
 }
 
 const SELECT_CLASS =
-  "h-8 w-full appearance-none rounded-lg border-0 bg-[#F3F6FA] bg-[length:9px_9px] bg-[position:right_8px_center] bg-no-repeat px-2.5 pr-6 text-xs font-semibold text-ink transition-colors hover:bg-[#E9EEF5] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt";
+  "h-8 w-full appearance-none rounded-lg border-0 bg-[#F3F6FA] bg-size-[9px_9px] bg-position-[right_8px_center] bg-no-repeat px-2.5 pr-6 text-xs font-semibold text-ink transition-colors hover:bg-[#E9EEF5] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cobalt";
 
 const CHEVRON_BG =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2364748B' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
@@ -115,7 +115,7 @@ export function MonthYearPopover({
       ref={handlePopoverRef}
       role="dialog"
       aria-label={`Month and year for ${stopName}`}
-      className="popover-enter absolute top-full right-0 z-30 mt-2 w-[228px] origin-top-right rounded-2xl bg-white p-3 shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_18px_38px_-12px_rgba(15,23,42,0.28)]"
+      className="popover-enter absolute top-full right-0 z-30 mt-2 w-57 origin-top-right rounded-2xl bg-white p-3 shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_18px_38px_-12px_rgba(15,23,42,0.28)]"
     >
       <div className="flex items-center justify-between pb-2">
         <span className="pl-0.5 text-[10.5px] font-bold tracking-[0.13em] text-muted uppercase">

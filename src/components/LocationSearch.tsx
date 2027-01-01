@@ -137,17 +137,17 @@ export function LocationSearch({
       <div
         className={cn(
           "group/add flex items-center pr-1.5 transition-colors focus-within:bg-[#FAFBFD]",
-          compact ? "min-h-[46px] gap-2 pl-2.5" : "min-h-[60px] gap-3 border-b border-line pl-3",
+          compact ? "min-h-11.5 gap-2 pl-2.5" : "min-h-15 gap-3 border-b border-line pl-3",
         )}
       >
         <span
           aria-hidden
           className={cn(
             "grid shrink-0 place-items-center rounded-full text-muted shadow-[inset_0_0_0_1.2px_#C7D1DE] transition-colors group-focus-within/add:bg-cobalt group-focus-within/add:text-white group-focus-within/add:shadow-[inset_0_0_0_1.2px_#2563EB]",
-            compact ? "size-[22px]" : "size-[26px]",
+            compact ? "size-5.5" : "size-6.5",
           )}
         >
-          <Plus className={compact ? "size-[11px]" : "size-[13px]"} strokeWidth={2.2} />
+          <Plus className={compact ? "size-2.75" : "size-3.25"} strokeWidth={2.2} />
         </span>
 
         <input
@@ -170,7 +170,7 @@ export function LocationSearch({
           onKeyDown={handleKeyDown}
           className={cn(
             "min-w-0 flex-1 border-0 bg-transparent p-0 font-medium text-ink outline-none placeholder:font-medium placeholder:text-[#7B8CA2] focus-visible:outline-none",
-            compact ? "h-[44px] text-[13.5px]" : "h-[58px] text-sm",
+            compact ? "h-11 text-[13.5px]" : "h-14.5 text-sm",
           )}
         />
 
@@ -182,7 +182,7 @@ export function LocationSearch({
           disabled={!highlightedLocation}
           className={cn(
             "shrink-0 rounded-lg bg-cobalt font-bold tracking-[0.005em] text-white transition-all hover:bg-cobalt-dark active:scale-[0.97] disabled:cursor-default disabled:bg-[#EFF2F7] disabled:text-[#A9B5C5] disabled:active:scale-100",
-            compact ? "h-[28px] px-2.5 text-xs" : "h-[30px] px-3 text-[12.5px]",
+            compact ? "h-7 px-2.5 text-xs" : "h-7.5 px-3 text-[12.5px]",
           )}
         >
           {onCancel ? "Replace" : "Add"}
@@ -192,7 +192,7 @@ export function LocationSearch({
           <button
             type="button"
             onClick={onCancel}
-            className="h-[28px] shrink-0 rounded-lg px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
+            className="h-7 shrink-0 rounded-lg px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
           >
             Cancel
           </button>
@@ -207,7 +207,7 @@ export function LocationSearch({
               id={listboxId}
               role="listbox"
               aria-label="Destination suggestions"
-              className="editor-scroll max-h-[308px] overflow-y-auto"
+              className="editor-scroll max-h-77 overflow-y-auto"
             >
               {results.map((location, index) => {
                 const optionId = `${listboxId}-opt-${index}`;

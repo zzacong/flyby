@@ -49,7 +49,7 @@ const PACE_OPTIONS: readonly { value: PaceMode; label: string }[] = [
 ];
 
 const SEGMENT_BUTTON_CLASS =
-  "h-[30px] rounded-full px-3.5 text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap transition-all";
+  "h-7.5 rounded-full px-3.5 text-[12.5px] font-semibold tracking-[-0.005em] whitespace-nowrap transition-all";
 const SEGMENT_ACTIVE_CLASS =
   "bg-white text-ink shadow-[0_1px_2px_rgba(15,23,42,0.08),0_2px_6px_rgba(15,23,42,0.07)]";
 const SEGMENT_IDLE_CLASS = "text-[#566579] hover:text-ink";
@@ -160,7 +160,7 @@ function StopRow({
   }
 
   const rowClass = cn(
-    "group relative flex min-h-[62px] items-center gap-0.5 border-b border-line transition-[background-color,opacity] duration-150",
+    "group relative flex min-h-15.5 items-center gap-0.5 border-b border-line transition-[background-color,opacity] duration-150",
     isDragging ? "bg-paper-2 opacity-35" : "hover:bg-[#FAFBFD]",
     isActive &&
       !isDragging &&
@@ -190,20 +190,20 @@ function StopRow({
       {isActive && !isDragging && (
         <span
           aria-hidden
-          className="absolute top-[13px] bottom-[13px] left-0 w-[3px] rounded-[3px] bg-cobalt"
+          className="absolute top-3.25 bottom-3.25 left-0 w-0.75 rounded-[3px] bg-cobalt"
         />
       )}
 
       {dropEdge === "before" && (
         <span
           aria-hidden
-          className="absolute inset-x-0 top-[-1px] z-[3] h-0.5 rounded-[2px] bg-cobalt shadow-[0_0_0_3px_rgba(37,99,235,0.12)]"
+          className="absolute inset-x-0 -top-px z-3 h-0.5 rounded-xs bg-cobalt shadow-[0_0_0_3px_rgba(37,99,235,0.12)]"
         />
       )}
       {dropEdge === "after" && (
         <span
           aria-hidden
-          className="absolute inset-x-0 bottom-[-1px] z-[3] h-0.5 rounded-[2px] bg-cobalt shadow-[0_0_0_3px_rgba(37,99,235,0.12)]"
+          className="absolute inset-x-0 -bottom-px z-3 h-0.5 rounded-xs bg-cobalt shadow-[0_0_0_3px_rgba(37,99,235,0.12)]"
         />
       )}
 
@@ -216,7 +216,7 @@ function StopRow({
       >
         <span
           className={cn(
-            "w-[17px] shrink-0 text-[11px] font-bold tracking-[0.02em] tabular-nums transition-colors",
+            "w-4.25 shrink-0 text-[11px] font-bold tracking-[0.02em] tabular-nums transition-colors",
             isActive ? "text-cobalt" : "text-[#7B8CA2]",
           )}
         >
@@ -240,7 +240,7 @@ function StopRow({
         </span>
       </button>
 
-      <div ref={anchorRef} className="relative flex min-w-[86px] shrink-0 items-center justify-end">
+      <div ref={anchorRef} className="relative flex min-w-21.5 shrink-0 items-center justify-end">
         <button
           type="button"
           data-month-trigger
@@ -289,7 +289,7 @@ function StopRow({
           aria-label="Change location"
           className="grid size-7 place-items-center rounded-lg text-[#8494A8] transition-colors hover:bg-[#F1F6FF] hover:text-cobalt"
         >
-          <ArrowLeftRight className="size-[14px]" strokeWidth={1.9} aria-hidden />
+          <ArrowLeftRight className="size-3.5" strokeWidth={1.9} aria-hidden />
         </button>
         <button
           type="button"
@@ -298,7 +298,7 @@ function StopRow({
           aria-label={`Reorder ${stop.name}. Drag, or press the up and down arrow keys.`}
           className="grid size-7 cursor-grab place-items-center rounded-lg text-[#8494A8] transition-colors hover:bg-stage hover:text-ink active:cursor-grabbing"
         >
-          <GripVertical className="size-[15px]" aria-hidden />
+          <GripVertical className="size-3.75" aria-hidden />
         </button>
         <button
           type="button"
@@ -307,7 +307,7 @@ function StopRow({
           aria-label={`Remove ${stop.name}`}
           className="grid size-7 place-items-center rounded-lg text-[#8494A8] transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
         >
-          <Trash2 className="size-[15px]" strokeWidth={1.8} aria-hidden />
+          <Trash2 className="size-3.75" strokeWidth={1.8} aria-hidden />
         </button>
       </div>
     </li>
@@ -504,14 +504,14 @@ function ItineraryPanelComponent({
       aria-label="Trip editor"
       className="editor-scroll bg-paper lg:h-dvh lg:overflow-x-hidden lg:overflow-y-auto"
     >
-      <div className="mx-auto w-full max-w-[640px] px-6 pt-8 pb-10 sm:px-10 lg:px-12">
+      <div className="mx-auto w-full max-w-160 px-6 pt-8 pb-10 sm:px-10 lg:px-12">
         <header className="flex items-center justify-between gap-4">
           <FlybyLogo />
           <div
             role="status"
             aria-live="polite"
             title="Your trip is saved in this browser"
-            className="inline-flex cursor-default items-center gap-[7px] text-xs font-medium tracking-[0.005em] whitespace-nowrap text-muted"
+            className="inline-flex cursor-default items-center gap-1.75 text-xs font-medium tracking-[0.005em] whitespace-nowrap text-muted"
           >
             <span
               aria-hidden
@@ -549,7 +549,7 @@ function ItineraryPanelComponent({
             />
             <Pencil
               aria-hidden
-              className="pointer-events-none absolute top-[13px] right-2.5 size-4 text-[#A9B5C5] transition-colors group-focus-within/title:text-cobalt group-hover/title:text-[#64748B]"
+              className="pointer-events-none absolute top-3.25 right-2.5 size-4 text-[#A9B5C5] transition-colors group-focus-within/title:text-cobalt group-hover/title:text-muted"
               strokeWidth={1.8}
             />
           </div>
@@ -626,7 +626,7 @@ function ItineraryPanelComponent({
         </div>
 
         <div className="mt-5 flex flex-wrap items-start gap-x-7 gap-y-3.5">
-          <div className="flex flex-col gap-[7px]">
+          <div className="flex flex-col gap-1.75">
             <span
               aria-hidden
               className="pl-1 text-[10.5px] font-bold tracking-[0.13em] text-muted uppercase"
@@ -636,7 +636,7 @@ function ItineraryPanelComponent({
             <div
               role="group"
               aria-label="Look"
-              className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F4F8] p-[3px]"
+              className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F4F8] p-0.75"
             >
               {THEME_OPTIONS.map((option) => (
                 <button
@@ -652,7 +652,7 @@ function ItineraryPanelComponent({
             </div>
           </div>
 
-          <div className="flex flex-col gap-[7px]">
+          <div className="flex flex-col gap-1.75">
             <span
               aria-hidden
               className="pl-1 text-[10.5px] font-bold tracking-[0.13em] text-muted uppercase"
@@ -662,7 +662,7 @@ function ItineraryPanelComponent({
             <div
               role="group"
               aria-label="Pace"
-              className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F4F8] p-[3px]"
+              className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F4F8] p-0.75"
             >
               {PACE_OPTIONS.map((option) => (
                 <button
@@ -678,7 +678,7 @@ function ItineraryPanelComponent({
             </div>
           </div>
 
-          <div className="flex max-w-[268px] min-w-[212px] flex-1 flex-col gap-[7px]">
+          <div className="flex max-w-67 min-w-53 flex-1 flex-col gap-1.75">
             <div className="flex items-center justify-between gap-2 pr-0.5 pl-1">
               <span
                 aria-hidden
@@ -721,7 +721,7 @@ function ItineraryPanelComponent({
               />
               <div
                 aria-hidden
-                className="relative mx-[7px] h-3.5 font-mono text-[9px] leading-none font-medium tracking-[-0.01em] text-faint tabular-nums select-none"
+                className="relative mx-1.75 h-3.5 font-mono text-[9px] leading-none font-medium tracking-[-0.01em] text-faint tabular-nums select-none"
               >
                 <span className="absolute left-0">0.5×</span>
                 <span className="absolute left-[25%] -translate-x-1/2">1×</span>
@@ -745,7 +745,7 @@ function ItineraryPanelComponent({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={clampedPercent}
-                  className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-[#E7EBF1]"
+                  className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-line"
                 >
                   <div
                     className="h-full rounded-full bg-cobalt transition-[width] duration-200 ease-out"
@@ -774,7 +774,7 @@ function ItineraryPanelComponent({
                 onClick={handleExportClick}
                 disabled={stopCount === 0}
                 title={stopCount === 0 ? "Add a stop before exporting" : undefined}
-                className="inline-flex h-[46px] items-center justify-center gap-2.5 rounded-xl bg-cobalt px-5 text-sm font-semibold tracking-[-0.005em] whitespace-nowrap text-white shadow-[0_1px_2px_rgba(15,23,42,0.1),0_10px_22px_-10px_rgba(37,99,235,0.65)] transition-all hover:bg-cobalt-dark hover:shadow-[0_1px_2px_rgba(15,23,42,0.1),0_12px_26px_-10px_rgba(37,99,235,0.72)] active:translate-y-px disabled:cursor-not-allowed disabled:bg-[#E7EBF1] disabled:text-[#94A3B8] disabled:shadow-none disabled:active:translate-y-0"
+                className="inline-flex h-11.5 items-center justify-center gap-2.5 rounded-xl bg-cobalt px-5 text-sm font-semibold tracking-[-0.005em] whitespace-nowrap text-white shadow-[0_1px_2px_rgba(15,23,42,0.1),0_10px_22px_-10px_rgba(37,99,235,0.65)] transition-all hover:bg-cobalt-dark hover:shadow-[0_1px_2px_rgba(15,23,42,0.1),0_12px_26px_-10px_rgba(37,99,235,0.72)] active:translate-y-px disabled:cursor-not-allowed disabled:bg-line disabled:text-faint disabled:shadow-none disabled:active:translate-y-0"
               >
                 <Download className="size-4 shrink-0" strokeWidth={2} aria-hidden />
                 Export 9:16 MP4
@@ -782,7 +782,7 @@ function ItineraryPanelComponent({
               <button
                 type="button"
                 onClick={handleLoadSample}
-                className="inline-flex h-[38px] items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
+                className="inline-flex h-9.5 items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
               >
                 Sample
               </button>
@@ -790,7 +790,7 @@ function ItineraryPanelComponent({
                 type="button"
                 onClick={handleClear}
                 disabled={stopCount === 0}
-                className="inline-flex h-[38px] items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
+                className="inline-flex h-9.5 items-center rounded-lg px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
               >
                 Clear
               </button>
