@@ -18,8 +18,8 @@ const CAMERA_NEAR = 0.05;
 const CAMERA_FAR = 300;
 
 const HIGHLIGHT_RADIUS = 1.0018;
-const ATMOSPHERE_RADIUS = 1.07;
-const HAZE_RADIUS = 1.16;
+const ATMOSPHERE_RADIUS = 1.032;
+const HAZE_RADIUS = 1.065;
 const SHADOW_RADIUS = 1.0032;
 const RIPPLE_RADIUS = 1.0105;
 const PIN_SPRITE_RADIUS = 1.011;
@@ -231,12 +231,12 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     domeBottom: 0x02060e,
     exposure: 1.0,
     starOpacity: 0.95,
-    atmosphereInner: 0x9dc4ff,
-    atmosphereOuter: 0x1e40af,
-    atmosphereIntensity: 1.0,
-    hazeInner: 0x3b82f6,
-    hazeOuter: 0x1d4ed8,
-    hazeIntensity: 0.22,
+    atmosphereInner: 0x2a5282,
+    atmosphereOuter: 0x17335a,
+    atmosphereIntensity: 0.48,
+    hazeInner: 0x2a5282,
+    hazeOuter: 0x1a375f,
+    hazeIntensity: 0.11,
     ambientColor: 0xa9c0ff,
     ambientIntensity: 1.1,
     sunColor: 0xbcd2ff,
@@ -271,12 +271,12 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     domeBottom: 0x0d2240,
     exposure: 1.06,
     starOpacity: 0.36,
-    atmosphereInner: 0x93c5fd,
-    atmosphereOuter: 0x60a5fa,
-    atmosphereIntensity: 1.45,
-    hazeInner: 0x93c5fd,
-    hazeOuter: 0x60a5fa,
-    hazeIntensity: 0.24,
+    atmosphereInner: 0x5a8ec8,
+    atmosphereOuter: 0x2f5f96,
+    atmosphereIntensity: 0.7,
+    hazeInner: 0x5a8ec8,
+    hazeOuter: 0x3a6ea5,
+    hazeIntensity: 0.12,
     ambientColor: 0xdbeafe,
     ambientIntensity: 1.45,
     sunColor: 0xfff6e8,
@@ -576,8 +576,8 @@ void main() {
   // BackSide shell: facing grows from 0 at the outer silhouette to uRange at Earth's limb.
   float facing = max(0.0, -dot(normalize(vViewNormal), normalize(vViewDirection)));
   float t = clamp(facing / uRange, 0.0, 1.0);
-  float glow = pow(t, uPower) * 0.8 + pow(t, 1.15) * 0.2;
-  vec3 color = mix(uOuterColor, uInnerColor, pow(t, 1.6));
+  float glow = pow(t, uPower) * 0.9 + pow(t, 2.2) * 0.1;
+  vec3 color = mix(uOuterColor, uInnerColor, pow(t, 1.8));
   gl_FragColor = vec4(color * glow * uIntensity, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -607,7 +607,15 @@ float earthOceanMask(vec3 color) {
   float luma = dot(color, LUMA_WEIGHTS);
   float maxRG = max(color.r, color.g);
   float blueRatio = (color.b - maxRG) / max(color.b + maxRG, 1e-4);
-  return smoothstep(0.1, 0.45, blueRatio) * (1.0 - smoothstep(0.45, 0.8, luma));
+  float ocean = smoothstep(0.1, 0.45, blueRatio) * (1.0 - smoothstep(0.45, 0.8, luma));
+  // Dark tropical rainforest reads nearly as blue as hazy water in Blue Marble,
+  // so reclaim any bright-enough pixel whose green/red channels rival blue as land.
+  float greenBias = color.g - color.b * 0.92;
+  float warmBias = color.r + color.g - color.b * 1.45;
+  float greenLand = smoothstep(0.0, 0.015, greenBias);
+  float warmLand = smoothstep(0.0, 0.05, warmBias);
+  float relief = smoothstep(0.002, 0.012, maxRG);
+  return ocean * (1.0 - max(greenLand, warmLand) * relief);
 }
 `;
 
@@ -702,7 +710,7 @@ void main() {
   float terrain = pow(clamp(dayLuma * 1.35, 0.0, 1.0), 0.38);
   vec3 land = mix(uLandLow, uLandHigh, terrain);
   land += (day - vec3(dayLuma)) * 0.22;
-  land += vec3(0.015, 0.028, 0.04) * smoothstep(0.35, 0.85, dayLuma);
+  land += vec3(0.01, 0.02, 0.03) * smoothstep(0.35, 0.85, dayLuma);
 
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPosition);
@@ -1023,8 +1031,8 @@ export class GlobeRenderer {
       uSunDirection: { value: this.sunDirection },
       uOceanDeep: { value: new THREE.Color(0x0a3560) },
       uOceanShallow: { value: new THREE.Color(0x1b70b4) },
-      uAtmosphereInner: { value: new THREE.Color(0x93c5fd) },
-      uRimIntensity: { value: 0.22 },
+      uAtmosphereInner: { value: new THREE.Color(0x5a8ec8) },
+      uRimIntensity: { value: 0.12 },
     };
     this.dayUniforms = dayUniforms;
     const dayMaterial = this.trackMaterial(
@@ -1044,12 +1052,12 @@ export class GlobeRenderer {
       uSunDirection: { value: this.sunDirection },
       uOceanDeep: { value: new THREE.Color(0x071a2f) },
       uOceanShallow: { value: new THREE.Color(0x0c2642) },
-      uLandLow: { value: new THREE.Color(0x1a3550) },
-      uLandHigh: { value: new THREE.Color(0x264866) },
+      uLandLow: { value: new THREE.Color(0x294b69) },
+      uLandHigh: { value: new THREE.Color(0x3e688c) },
       uCityColor: { value: new THREE.Color(0xffc46b) },
       uCityCore: { value: new THREE.Color(0xfff3d4) },
-      uRimColor: { value: new THREE.Color(0x60a5fa) },
-      uRimIntensity: { value: 0.35 },
+      uRimColor: { value: new THREE.Color(0x2a5282) },
+      uRimIntensity: { value: 0.16 },
     };
     const nightMaterial = this.trackMaterial(
       new THREE.ShaderMaterial({
@@ -1105,7 +1113,7 @@ export class GlobeRenderer {
           uOuterColor: { value: atmosphereOuter },
           uIntensity: atmosphereIntensity,
           uRange: { value: atmosphereRange },
-          uPower: { value: 2.1 },
+          uPower: { value: 4.2 },
         },
         vertexShader: ATMOSPHERE_VERTEX_SHADER,
         fragmentShader: ATMOSPHERE_FRAGMENT_SHADER,
@@ -1122,7 +1130,7 @@ export class GlobeRenderer {
           uOuterColor: { value: hazeOuter },
           uIntensity: hazeIntensity,
           uRange: { value: hazeRange },
-          uPower: { value: 1.05 },
+          uPower: { value: 2.6 },
         },
         vertexShader: ATMOSPHERE_VERTEX_SHADER,
         fragmentShader: ATMOSPHERE_FRAGMENT_SHADER,
