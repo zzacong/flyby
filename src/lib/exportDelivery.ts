@@ -51,18 +51,25 @@ export function libraryLabelForPlatform(platform: MobilePlatform): string {
   return platform === "ios" ? "Photos" : "your gallery";
 }
 
-export function openInExternalBrowser(url: string, platform: MobilePlatform): void {
-  if (platform === "ios") {
-    window.location.href = `x-safari-${url}`;
-    return;
+export function buildExternalBrowserUrl(url: string, browser: InAppBrowser): string {
+  if (browser.platform === "ios") {
+    if (browser.name === "Instagram") {
+      // Instagram blocks x-safari in its iOS webview; its own extbrowser host hands off to Safari.
+      return `instagram://extbrowser/?url=${encodeURIComponent(url)}`;
+    }
+    if (browser.name === "Threads") {
+      return `barcelona://extbrowser/?url=${encodeURIComponent(url)}`;
+    }
+    return `x-safari-${url}`;
   }
 
   const parsed = new URL(url);
   const hostAndPath = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
   const scheme = parsed.protocol.replace(":", "");
-  window.location.href =
+  return (
     `intent://${hostAndPath}#Intent;scheme=${scheme};package=com.android.chrome;` +
-    `S.browser_fallback_url=${encodeURIComponent(url)};end`;
+    `S.browser_fallback_url=${encodeURIComponent(url)};end`
+  );
 }
 
 function canShareFiles(file: File): boolean {
