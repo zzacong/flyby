@@ -50,3 +50,7 @@ Flyby is a client-side React + TypeScript + Three.js app built around a **determ
 ## Deployment
 
 All textures, map polygons, location data, and video encoding run locally in the browser. `pnpm build` builds the TanStack Start app with Nitro into `.output/`, and the included `vercel.json` pins framework detection to TanStack Start. Import the repo into Vercel to deploy it, or deploy the built `.output/` directory to another Nitro-compatible host.
+
+## License
+
+[MIT](LICENSE) © zzacong
