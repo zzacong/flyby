@@ -145,17 +145,12 @@ function drawBottomScrim(
 
 // ── Detail stack model ──────────────────────────────────────────────────────
 
-interface HeadlinePart {
-  text: string;
-  weight: number;
-  color: string;
-}
-
 interface DetailStackModel {
   eyebrowLeft: string;
   eyebrowRight: string;
   flag: string;
-  headline: HeadlinePart[];
+  headline: string;
+  countryLine: string;
   dateLabel: string;
   statsText: string;
 }
@@ -183,22 +178,16 @@ function buildStopModel(
   const name = stop.name.trim();
   const country = stop.country.trim();
 
-  let headline: HeadlinePart[];
-  if (stop.isCity && name && country && name !== country) {
-    headline = [
-      { text: `${name}, `, weight: 800, color: "#FFFFFF" },
-      { text: country, weight: 600, color: "rgba(226, 232, 240, 0.72)" },
-    ];
-  } else {
-    const label = country || name;
-    headline = label ? [{ text: label, weight: 800, color: "#FFFFFF" }] : [];
-  }
+  const isCityStop = stop.isCity && name.length > 0 && country.length > 0 && name !== country;
+  const headline = isCityStop ? name : country || name;
+  const countryLine = isCityStop ? country : "";
 
   return {
     eyebrowLeft: `${padStopNumber(stopNumber)} / ${padStopNumber(totalStops)}`,
     eyebrowRight: normalizedTitle(title, "TRIP"),
     flag: stop.flag.trim(),
     headline,
+    countryLine,
     dateLabel: formatStopTime(stop),
     statsText: `${pluralize(completedLegs, "flight", "flights")} · ${formatDistanceKm(distanceKm)} km`,
   };
@@ -275,30 +264,10 @@ function buildOutroModel(title: string, stops: TripStop[], frame: TimelineFrameS
 
 // ── Detail stack drawing ────────────────────────────────────────────────────
 
-function resolveHeadlineFontSize(
-  ctx: CanvasRenderingContext2D,
-  parts: HeadlinePart[],
-  baseSize: number,
-  minSize: number,
-  maxWidth: number,
-): number {
-  if (parts.length === 0) return baseSize;
-  ctx.save();
-  setLetterSpacing(ctx, "0px");
-  let total = 0;
-  for (const part of parts) {
-    ctx.font = fontString(part.weight, baseSize);
-    total += ctx.measureText(part.text).width;
-  }
-  ctx.restore();
-  if (total <= maxWidth || total <= 0) return baseSize;
-  return Math.max(minSize, baseSize * (maxWidth / total));
-}
-
 function drawHeadline(
   ctx: CanvasRenderingContext2D,
   s: number,
-  parts: HeadlinePart[],
+  text: string,
   x: number,
   centerY: number,
   fontSize: number,
@@ -308,35 +277,34 @@ function drawHeadline(
   setLetterSpacing(ctx, "0px");
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
+  ctx.font = fontString(800, fontSize);
+  ctx.fillStyle = "#FFFFFF";
   ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
   ctx.shadowBlur = 12 * s;
   ctx.shadowOffsetY = 2 * s;
+  ctx.fillText(text, x, centerY, maxWidth);
+  ctx.restore();
+}
 
-  const widths: number[] = [];
-  let total = 0;
-  for (const part of parts) {
-    ctx.font = fontString(part.weight, fontSize);
-    const width = ctx.measureText(part.text).width;
-    widths.push(width);
-    total += width;
-  }
-
-  const scale = total > maxWidth && total > 0 ? maxWidth / total : 1;
-  let cursorX = x;
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    if (!part) continue;
-    const natural = widths[i] ?? 0;
-    const drawWidth = natural * scale;
-    ctx.font = fontString(part.weight, fontSize);
-    ctx.fillStyle = part.color;
-    if (scale < 1) {
-      ctx.fillText(part.text, cursorX, centerY, drawWidth);
-    } else {
-      ctx.fillText(part.text, cursorX, centerY);
-    }
-    cursorX += drawWidth;
-  }
+function drawCountryLine(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  text: string,
+  x: number,
+  centerY: number,
+  fontSize: number,
+  maxWidth: number,
+): void {
+  ctx.save();
+  setLetterSpacing(ctx, "0px");
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = fontString(500, fontSize);
+  ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
+  ctx.shadowBlur = 8 * s;
+  ctx.shadowOffsetY = 1.5 * s;
+  ctx.fillText(text, x, centerY, maxWidth);
   ctx.restore();
 }
 
@@ -354,7 +322,7 @@ function drawDateLabel(
   ctx.font = fontString(500, fontSize);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
+  ctx.fillStyle = "rgba(203, 213, 225, 0.72)";
   ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
   ctx.shadowBlur = 6 * s;
   ctx.shadowOffsetY = 1.5 * s;
@@ -475,11 +443,14 @@ interface DetailStackLayout {
   dateFontSize: number;
   headlineFontSize: number;
   headlineHeight: number;
+  countryFontSize: number;
+  countryHeight: number;
   flagSize: number;
   flagHeight: number;
   eyebrowFontSize: number;
   eyebrowHeight: number;
   gapStats: number;
+  gapCityCountry: number;
   gapHeadlineDate: number;
   gapFlagHeadline: number;
   gapEyebrow: number;
@@ -487,6 +458,7 @@ interface DetailStackLayout {
   hasFlag: boolean;
   hasDate: boolean;
   hasHeadline: boolean;
+  hasCountry: boolean;
 }
 
 function measureDetailStack(
@@ -500,15 +472,18 @@ function measureDetailStack(
   const bottomPad = 26 * s;
   const statsHeight = 32 * s;
   const statsFontSize = 12.5 * s;
-  const dateHeight = 17 * s;
-  const dateFontSize = 13 * s;
-  const headlineBase = 28 * s;
-  const headlineMin = 18 * s;
+  const dateHeight = 16 * s;
+  const dateFontSize = 12.5 * s;
+  const headlineBase = 30 * s;
+  const headlineMin = 20 * s;
+  const countryBase = 15.5 * s;
+  const countryMin = 12.5 * s;
   const flagSize = 30 * s;
   const flagHeight = flagSize * 1.08;
   const eyebrowFontSize = 11 * s;
   const eyebrowHeight = 14 * s;
   const gapStats = 8 * s;
+  const gapCityCountry = 4 * s;
   const gapHeadlineDate = 4 * s;
   const gapFlagHeadline = 2 * s;
   const gapEyebrow = 8 * s;
@@ -516,20 +491,27 @@ function measureDetailStack(
 
   const hasFlag = model.flag.trim().length > 0;
   const hasDate = model.dateLabel.trim().length > 0;
-  const hasHeadline = model.headline.length > 0;
+  const hasHeadline = model.headline.trim().length > 0;
+  const hasCountry = model.countryLine.trim().length > 0;
 
-  const headlineFontSize = resolveHeadlineFontSize(
+  const headlineFontSize = fitFontSize(
     ctx,
     model.headline,
+    800,
     headlineBase,
     headlineMin,
     maxContentWidth,
   );
   const headlineHeight = Math.max(headlineFontSize * 1.16, 10 * s);
+  const countryFontSize = hasCountry
+    ? fitFontSize(ctx, model.countryLine, 500, countryBase, countryMin, maxContentWidth)
+    : countryBase;
+  const countryHeight = hasCountry ? Math.max(countryFontSize * 1.16, 10 * s) : 0;
 
   const detailHeight =
     (hasFlag ? flagHeight + gapFlagHeadline : 0) +
     (hasHeadline ? headlineHeight : 0) +
+    (hasCountry ? gapCityCountry + countryHeight : 0) +
     (hasDate ? gapHeadlineDate + dateHeight : 0);
 
   const statsTop = height - bottomPad - statsHeight;
@@ -546,11 +528,14 @@ function measureDetailStack(
     dateFontSize,
     headlineFontSize,
     headlineHeight,
+    countryFontSize,
+    countryHeight,
     flagSize,
     flagHeight,
     eyebrowFontSize,
     eyebrowHeight,
     gapStats,
+    gapCityCountry,
     gapHeadlineDate,
     gapFlagHeadline,
     gapEyebrow,
@@ -558,6 +543,7 @@ function measureDetailStack(
     hasFlag,
     hasDate,
     hasHeadline,
+    hasCountry,
   };
 }
 
@@ -590,11 +576,14 @@ function drawDetailStack(
     dateFontSize,
     headlineFontSize,
     headlineHeight,
+    countryFontSize,
+    countryHeight,
     flagSize,
     flagHeight,
     eyebrowFontSize,
     eyebrowHeight,
     gapStats,
+    gapCityCountry,
     gapHeadlineDate,
     gapFlagHeadline,
     gapEyebrow,
@@ -602,6 +591,7 @@ function drawDetailStack(
     hasFlag,
     hasDate,
     hasHeadline,
+    hasCountry,
   } = layout;
 
   const detailShift = (1 - reveal) * (detailHeight + gapStats);
@@ -649,6 +639,20 @@ function drawDetailStack(
         maxContentWidth,
       );
       cursorY += headlineHeight;
+    }
+
+    if (hasCountry) {
+      const countryTop = cursorY + gapCityCountry;
+      drawCountryLine(
+        ctx,
+        s,
+        model.countryLine,
+        marginX,
+        countryTop + countryHeight / 2,
+        countryFontSize,
+        maxContentWidth,
+      );
+      cursorY = countryTop + countryHeight;
     }
 
     if (hasDate) {
