@@ -13,7 +13,32 @@
   --font-dm-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 
-  --color-ink: #0f172a;
+  --color-ink: #11234a;
+  --color-ink-soft: #2a3e6b;
+  --color-ink-muted: #4c5d82;
+  --color-coral: #ff5238;
+  --color-coral-bright: #ff644c;
+  --color-coral-deep: #e9482f;
+  --color-sun: #ffd43b;
+  --color-sun-soft: #ffe27a;
+  --color-cream: #fffdf7;
+  --color-sky-top: #c9e9ff;
+  --color-sky-mid: #a9daff;
+  --color-sky-bottom: #8dceff;
+  --color-success: #12a150;
+  --color-night: #07101f;
+  --color-scrollbar: #d5dce6;
+
+  --shadow-stamp-xs: 2px 2px 0 var(--color-ink);
+  --shadow-stamp-sm: 3px 3px 0 var(--color-ink);
+  --shadow-stamp-md: 4px 4px 0 var(--color-ink);
+  --shadow-stamp-lg: 5px 5px 0 var(--color-ink);
+  --shadow-stamp-xl: 6px 6px 0 var(--color-ink);
+  --shadow-reel: 11px 13px 0 var(--color-ink);
+  --shadow-cream-ring: 0 0 0 2px var(--color-cream);
+  --shadow-sun-ring: inset 0 0 0 2px color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --shadow-sheen: 0 1px 0 color-mix(in srgb, white 18%, transparent);
+  --shadow-toast: 0 18px 40px -14px color-mix(in srgb, var(--color-ink) 55%, transparent);
 }
 
 @layer base {
@@ -29,8 +54,8 @@
 
   body {
     margin: 0;
-    background-color: #ffffff;
-    color: #0f172a;
+    background-color: var(--color-white);
+    color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -46,7 +71,7 @@
 @layer components {
   .editor-scroll {
     scrollbar-width: thin;
-    scrollbar-color: #d5dce6 transparent;
+    scrollbar-color: var(--color-scrollbar) transparent;
     overscroll-behavior: contain;
   }
 
@@ -59,9 +84,9 @@
   }
 
   .editor-scroll::-webkit-scrollbar-thumb {
-    background: #d5dce6;
+    background: var(--color-scrollbar);
     border-radius: 999px;
-    border: 3px solid #ffffff;
+    border: 3px solid var(--color-white);
   }
 
   .row-enter {
@@ -73,10 +98,10 @@
   }
 
   .speed-range {
-    --range-fill: #ff5238;
-    --range-track: rgba(17, 35, 74, 0.16);
-    --range-thumb: #ff5238;
-    --range-ring: #11234a;
+    --range-fill: var(--color-coral);
+    --range-track: color-mix(in srgb, var(--color-ink) 16%, transparent);
+    --range-thumb: var(--color-coral);
+    --range-ring: var(--color-ink);
     -webkit-appearance: none;
     appearance: none;
     width: 100%;
@@ -105,7 +130,7 @@
     border: 2px solid var(--range-ring);
     border-radius: 999px;
     background: var(--range-thumb);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--color-ink) 25%, transparent);
     transition: transform 120ms ease;
   }
 
@@ -148,15 +173,18 @@
   .airmail-band {
     background-image: repeating-linear-gradient(
       -45deg,
-      #11234a 0 10px,
-      #fffdf7 10px 20px,
-      #ff5238 20px 30px,
-      #fffdf7 30px 40px
+      var(--color-ink) 0 10px,
+      var(--color-cream) 10px 20px,
+      var(--color-coral) 20px 30px,
+      var(--color-cream) 30px 40px
     );
   }
 
   .studio-dot-grid {
-    background-image: radial-gradient(rgba(17, 35, 74, 0.16) 1.2px, transparent 1.4px);
+    background-image: radial-gradient(
+      color-mix(in srgb, var(--color-ink) 16%, transparent) 1.2px,
+      transparent 1.4px
+    );
     background-size: 19px 19px;
   }
 }
@@ -165,12 +193,12 @@
   from {
     opacity: 0;
     transform: translateY(-7px);
-    background-color: rgba(37, 99, 235, 0.09);
+    background-color: color-mix(in srgb, var(--color-sun) 35%, transparent);
   }
   to {
     opacity: 1;
     transform: none;
-    background-color: rgba(37, 99, 235, 0);
+    background-color: color-mix(in srgb, var(--color-sun) 0%, transparent);
   }
 }
 
