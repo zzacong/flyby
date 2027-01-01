@@ -508,12 +508,16 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
     const ctx = composite.getContext("2d");
     if (!ctx) throw new Error("Could not create a 2D canvas context for export.");
 
+    const hudCanvas = document.createElement("canvas");
+    hudCanvas.width = width;
+    hudCanvas.height = height;
+    const hudCtx = hudCanvas.getContext("2d");
+    if (!hudCtx) throw new Error("Could not create a 2D canvas context for the HUD overlay.");
+
     const drawFrame = (frameIndex: number): void => {
       const frame = evaluateTimeline(timeline, frameIndex / fps);
       globeRenderer.render({ stops, frame, theme });
-      ctx.clearRect(0, 0, width, height);
-      ctx.drawImage(globeRenderer.canvas, 0, 0, width, height);
-      renderHudOverlay(ctx, width, height, {
+      renderHudOverlay(hudCtx, width, height, {
         title,
         stops,
         frame,
@@ -521,6 +525,9 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
         projectToScreen: (lat, lng, altitude) => globeRenderer.projectToScreen(lat, lng, altitude),
         showSafeZones: false,
       });
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(globeRenderer.canvas, 0, 0, width, height);
+      ctx.drawImage(hudCanvas, 0, 0, width, height);
     };
 
     const codec = await pickH264Codec(width, height, fps);
