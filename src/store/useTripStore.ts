@@ -1,0 +1,133 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { SAMPLE_STOPS } from "../data/locations";
+import type { LocationOption, PaceMode, ThemeMode, TripStop } from "../types";
+
+const DEFAULT_TITLE = "2026 Flights";
+
+export interface TripStore {
+  title: string;
+  stops: TripStop[];
+  theme: ThemeMode;
+  pace: PaceMode;
+  showSafeZones: boolean;
+  setTitle: (title: string) => void;
+  addStop: (location: LocationOption) => TripStop;
+  removeStop: (id: string) => void;
+  reorderStops: (fromIndex: number, toIndex: number) => void;
+  updateStopTime: (id: string, time: { month?: number; year?: number }) => void;
+  setTheme: (theme: ThemeMode) => void;
+  setPace: (pace: PaceMode) => void;
+  setShowSafeZones: (show: boolean) => void;
+  loadSample: () => void;
+  clearStops: () => void;
+}
+
+let stopIdCounter = 0;
+
+function cloneSampleStops(): TripStop[] {
+  return SAMPLE_STOPS.map((stop) => ({ ...stop }));
+}
+
+function createStopId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  stopIdCounter += 1;
+  return `stop-${Date.now().toString(36)}-${stopIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export const useTripStore = create<TripStore>()(
+  persist(
+    (set) => ({
+      title: DEFAULT_TITLE,
+      stops: cloneSampleStops(),
+      theme: "daylight",
+      pace: "normal",
+      showSafeZones: false,
+
+      setTitle: (title) => set({ title }),
+
+      addStop: (location) => {
+        const stop: TripStop = {
+          id: createStopId(),
+          name: location.name,
+          country: location.country,
+          countryCode: location.countryCode,
+          isoNumeric: location.isoNumeric,
+          flag: location.flag,
+          lat: location.lat,
+          lng: location.lng,
+          isCity: location.isCity,
+        };
+        set((state) => ({ stops: [...state.stops, stop] }));
+        return stop;
+      },
+
+      removeStop: (id) =>
+        set((state) => {
+          if (!state.stops.some((stop) => stop.id === id)) return state;
+          return { stops: state.stops.filter((stop) => stop.id !== id) };
+        }),
+
+      reorderStops: (fromIndex, toIndex) =>
+        set((state) => {
+          const { stops } = state;
+          if (
+            fromIndex === toIndex ||
+            !Number.isInteger(fromIndex) ||
+            !Number.isInteger(toIndex) ||
+            fromIndex < 0 ||
+            toIndex < 0 ||
+            fromIndex >= stops.length ||
+            toIndex >= stops.length
+          ) {
+            return state;
+          }
+          const next = [...stops];
+          const [moved] = next.splice(fromIndex, 1);
+          if (!moved) return state;
+          next.splice(toIndex, 0, moved);
+          return { stops: next };
+        }),
+
+      updateStopTime: (id, time) =>
+        set((state) => ({
+          stops: state.stops.map((stop) => {
+            if (stop.id !== id) return stop;
+            const next: TripStop = { ...stop };
+            if ("month" in time) {
+              if (time.month === undefined) delete next.month;
+              else next.month = time.month;
+            }
+            if ("year" in time) {
+              if (time.year === undefined) delete next.year;
+              else next.year = time.year;
+            }
+            return next;
+          }),
+        })),
+
+      setTheme: (theme) => set({ theme }),
+      setPace: (pace) => set({ pace }),
+      setShowSafeZones: (showSafeZones) => set({ showSafeZones }),
+
+      loadSample: () =>
+        set({
+          title: DEFAULT_TITLE,
+          stops: cloneSampleStops(),
+        }),
+
+      clearStops: () => set({ stops: [] }),
+    }),
+    {
+      name: "flyby-trip-v1",
+      partialize: (state) => ({
+        title: state.title,
+        stops: state.stops,
+        theme: state.theme,
+        pace: state.pace,
+      }),
+    },
+  ),
+);

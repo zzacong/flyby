@@ -1,0 +1,148 @@
+export type ThemeMode = "daylight" | "night";
+
+export type PaceMode = "snappy" | "normal" | "cinematic";
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export interface LocationOption {
+  id: string;
+  /** City name, or country name for country-level entries. */
+  name: string;
+  country: string;
+  /** ISO 3166-1 alpha-2, e.g. "JP". */
+  countryCode: string;
+  /** ISO 3166-1 numeric (zero-padded) matching world-atlas TopoJSON IDs, e.g. "392". */
+  isoNumeric: string;
+  flag: string;
+  lat: number;
+  lng: number;
+  isCity: boolean;
+  aliases?: string[];
+}
+
+export interface TripStop {
+  id: string;
+  name: string;
+  country: string;
+  countryCode: string;
+  isoNumeric: string;
+  flag: string;
+  lat: number;
+  lng: number;
+  isCity: boolean;
+  /** 1-12, optional. */
+  month?: number;
+  /** e.g. 2026, optional. */
+  year?: number;
+}
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export function formatStopTime(stop: Pick<TripStop, "month" | "year">): string {
+  const month = stop.month;
+  const year = stop.year;
+  const monthName =
+    typeof month === "number" && Number.isInteger(month) && month >= 1 && month <= 12
+      ? MONTH_NAMES[month - 1]
+      : undefined;
+  const hasYear = typeof year === "number" && Number.isFinite(year);
+
+  if (monthName && hasYear) return `${monthName} ${year}`;
+  if (monthName) return monthName;
+  if (hasYear) return `${year}`;
+  return "";
+}
+
+export type TimelinePhase = "empty" | "stop" | "flight" | "outro";
+
+export interface PlanePosition extends LatLng {
+  /** Altitude in Earth radii, on top of the unit sphere. */
+  altitude: number;
+}
+
+export interface StopSegment {
+  kind: "stop";
+  startSec: number;
+  durationSec: number;
+  stopIndex: number;
+}
+
+export interface FlightSegment {
+  kind: "flight";
+  startSec: number;
+  durationSec: number;
+  legIndex: number;
+  fromStopIndex: number;
+  toStopIndex: number;
+  distanceKm: number;
+  /** Maximum camera distance reached mid-flight (Earth radii). */
+  peakCameraDistance: number;
+}
+
+export interface OutroSegment {
+  kind: "outro";
+  startSec: number;
+  durationSec: number;
+}
+
+export type TimelineSegment = StopSegment | FlightSegment | OutroSegment;
+
+export interface TripTimeline {
+  pace: PaceMode;
+  paceMultiplier: number;
+  stops: TripStop[];
+  segments: TimelineSegment[];
+  totalDurationSec: number;
+  /** Timestamp (seconds) at which each stop's pause segment begins. */
+  stopStartTimes: number[];
+  /** Great-circle distance for each leg (length = max(0, stops.length - 1)). */
+  legDistancesKm: number[];
+  totalDistanceKm: number;
+  /** Camera target for the orbital outro view. */
+  overviewLat: number;
+  overviewLng: number;
+}
+
+export interface TimelineFrameState {
+  timeSec: number;
+  totalDurationSec: number;
+  phase: TimelinePhase;
+  activeStopIndex: number;
+  legIndex: number;
+  /** 0..1 linear progress through the current leg's flight time. */
+  legProgress: number;
+  /** 0..1 eased geographic progress along the great circle (tracks the plane). */
+  legTravelProgress: number;
+  /** 0..1 progress through the active stop pause. */
+  pauseProgress: number;
+  /** 0..1 progress through the outro. */
+  outroProgress: number;
+  cameraLat: number;
+  cameraLng: number;
+  /** Camera distance from Earth's center in Earth radii. */
+  cameraDistance: number;
+  planePosition: PlanePosition | null;
+  /** Heading in radians, clockwise from north. */
+  planeBearingRad: number;
+  completedLegs: number;
+  visitedIsoNumerics: string[];
+  cumulativeDistanceKm: number;
+  activeLegDistanceKm: number;
+  stopStartTimes: number[];
+}
