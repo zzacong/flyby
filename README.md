@@ -1,8 +1,8 @@
 # Flyby
 
-A free, client-side web studio for generating **9:16 Instagram Reels & Stories travel flight wrapped videos** on a 3D satellite Earth globe.
+A free, browser-based **travel reel maker** that turns your trip into an **Instagram Reel-ready 9:16 flight video** on a 3D satellite Earth globe.
 
-Add your ordered list of countries and cities (with optional month/year labels), preview the animated flight reel live, and export a smooth `1080×1920` H.264 `.mp4` directly in your browser—no account, no backend, and no server rendering fees.
+Add your ordered list of countries and cities (with optional month/year labels), edit the ending title card, preview the animated flight reel live, and export a smooth `1080×1920` H.264 `.mp4` directly in your browser—no account, no backend, and no server rendering fees.
 
 ## Features
 
@@ -12,6 +12,7 @@ Add your ordered list of countries and cities (with optional month/year labels),
 - **Dynamic Video Duration**: Video length automatically scales to your route length and selected pace (**Snappy**, **Normal**, or **Cinematic**).
 - **Offline Location Autocomplete**: Bundled index of 224 countries and 1,649 major world cities—instant search with zero geocoding API keys.
 - **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` or `1440×2560` H.264 `.mp4` encoding at 30 or 60 fps via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
+- **Editable Ending Title**: The trip heading is an inline-editable field; whatever you type becomes the title card on your reel's ending scene and the trip label on each stop.
 - **Local Persistence**: Trip title, stops, look, and pace auto-save to `localStorage` (`flyby-trip-v1`).
 
 ## Getting Started
