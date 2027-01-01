@@ -190,8 +190,7 @@ interface DetailStackModel {
 interface DetailStackOptions {
   alpha: number;
   detailAlpha: number;
-  detailReveal: number;
-  slideY: number;
+  detailSlideY: number;
 }
 
 function normalizedTitle(title: string, fallback: string): string {
@@ -566,9 +565,8 @@ function drawDetailStack(
   options: DetailStackOptions,
 ): void {
   const alpha = clamp(options.alpha, 0, 1);
-  if (alpha <= 0.001) return;
   const detailAlpha = clamp(options.detailAlpha, 0, 1);
-  const reveal = clamp(options.detailReveal, 0, 1);
+  if (alpha <= 0.001 && detailAlpha <= 0.001) return;
 
   const layout = measureDetailStack(ctx, width, height, s, model);
   const {
@@ -588,7 +586,6 @@ function drawDetailStack(
     flagHeight,
     eyebrowFontSize,
     eyebrowHeight,
-    gapStats,
     gapCityCountry,
     gapHeadlineDate,
     gapFlagHeadline,
@@ -600,22 +597,14 @@ function drawDetailStack(
     hasCountry,
   } = layout;
 
-  const detailShift = (1 - reveal) * (detailHeight + gapStats);
-  const currentDetailsTop = fullDetailsTop + detailShift;
-  const eyebrowBottom = currentDetailsTop - gapEyebrow;
+  const eyebrowBottom = fullDetailsTop - gapEyebrow;
 
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(0, options.slideY);
 
   if (detailHeight > 0 && detailAlpha > 0.001) {
     ctx.save();
-    // Clip above the stats line so collapsed details slide out from behind it.
-    ctx.beginPath();
-    ctx.rect(0, -height, width, statsTop + height);
-    ctx.clip();
-    ctx.globalAlpha = clamp(alpha * detailAlpha, 0, 1);
-    ctx.translate(0, detailShift);
+    ctx.globalAlpha = detailAlpha;
+    ctx.translate(0, options.detailSlideY);
 
     let cursorY = fullDetailsTop;
     if (hasFlag) {
@@ -673,18 +662,22 @@ function drawDetailStack(
     ctx.restore();
   }
 
-  drawEyebrow(
-    ctx,
-    s,
-    model.eyebrowLeft,
-    model.eyebrowRight,
-    marginX,
-    eyebrowBottom - eyebrowHeight / 2,
-    eyebrowFontSize,
-    width - marginX,
-  );
+  if (alpha > 0.001) {
+    ctx.globalAlpha = alpha;
 
-  drawStatsLine(ctx, s, width, marginX, statsTop, statsHeight, statsFontSize, model.statsText);
+    drawEyebrow(
+      ctx,
+      s,
+      model.eyebrowLeft,
+      model.eyebrowRight,
+      marginX,
+      eyebrowBottom - eyebrowHeight / 2,
+      eyebrowFontSize,
+      width - marginX,
+    );
+
+    drawStatsLine(ctx, s, width, marginX, statsTop, statsHeight, statsFontSize, model.statsText);
+  }
 
   ctx.restore();
 }
@@ -794,6 +787,7 @@ function drawCityLabel(
   anchor: ProjectedPoint,
   alpha: number,
   bottomLimit: number,
+  offsetY: number,
 ): void {
   if (alpha <= 0.001) return;
   if (!anchor.visible) return;
@@ -827,11 +821,12 @@ function drawCityLabel(
   );
   const minCenterY = height * 0.205 + halfHeight;
   const maxCenterY = Math.min(height * 0.56, bottomLimit - halfHeight - 8 * s);
-  const centerY = clamp(
-    anchor.y - 28 * s - halfHeight,
-    Math.min(minCenterY, maxCenterY),
-    Math.max(minCenterY, maxCenterY),
-  );
+  const centerY =
+    clamp(
+      anchor.y - 28 * s - halfHeight,
+      Math.min(minCenterY, maxCenterY),
+      Math.max(minCenterY, maxCenterY),
+    ) + offsetY;
   drawFloatingText(ctx, s, text, centerX, centerY, font, false);
   ctx.restore();
 }
@@ -845,6 +840,7 @@ function drawDistanceLabel(
   alpha: number,
   distanceKm: number,
   bottomLimit: number,
+  offsetY: number,
 ): void {
   if (alpha <= 0.001) return;
   if (!Number.isFinite(distanceKm) || distanceKm <= 0.5) return;
@@ -877,11 +873,12 @@ function drawDistanceLabel(
   );
   const minCenterY = height * 0.2 + halfHeight;
   const maxCenterY = Math.min(height * 0.62, bottomLimit - halfHeight - 8 * s);
-  const centerY = clamp(
-    anchor.y + 28 * s + halfHeight,
-    Math.min(minCenterY, maxCenterY),
-    Math.max(minCenterY, maxCenterY),
-  );
+  const centerY =
+    clamp(
+      anchor.y + 28 * s + halfHeight,
+      Math.min(minCenterY, maxCenterY),
+      Math.max(minCenterY, maxCenterY),
+    ) + offsetY;
   drawFloatingText(ctx, s, text, centerX, centerY, font, true);
   ctx.restore();
 }
@@ -1208,46 +1205,13 @@ export function renderHudOverlay(
   drawTopScrim(ctx, width, height, theme);
 
   if (frame.phase === "stop" && activeStop) {
-    const hasIncomingFlight = frame.legIndex >= 0;
-    const fadeOut = 1 - smoothstep(0.88, 1, frame.pauseProgress);
-    const fadeIn = hasIncomingFlight ? 1 : smoothstep(0, 0.16, frame.pauseProgress);
-    const stopAlpha = fadeIn * fadeOut;
-
-    drawBottomScrim(ctx, width, height, stopAlpha);
-
-    const model = buildStopModel(
-      activeStop,
-      title,
-      frame.activeStopIndex + 1,
-      totalStops,
-      frame.completedLegs,
-      frame.cumulativeDistanceKm,
-    );
-    drawDetailStack(ctx, width, height, s, model, {
-      alpha: stopAlpha,
-      detailAlpha: stopAlpha,
-      detailReveal: 1,
-      slideY: (1 - easeOutCubic(stopAlpha)) * 10 * s,
-    });
-
-    if (stopAlpha > 0.001) {
-      const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
-      const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
-      drawCityLabel(ctx, width, height, s, activeStop, anchor, stopAlpha, bottomLimit);
-      drawDistanceLabel(
-        ctx,
-        width,
-        height,
-        s,
-        anchor,
-        stopAlpha,
-        frame.activeLegDistanceKm,
-        bottomLimit,
-      );
-    }
-  } else if (frame.phase === "flight" && activeStop) {
-    const baseAlpha = smoothstep(0, 0.08, frame.legProgress);
-    const detailProgress = smoothstep(0.78, 0.94, frame.legProgress);
+    const isInitialStop = frame.activeStopIndex === 0;
+    const isFinalStop = frame.activeStopIndex === stops.length - 1;
+    const entry = isInitialStop ? smoothstep(0, 0.14, frame.pauseProgress) : 1;
+    const detailExit = smoothstep(0.8, 1, frame.pauseProgress);
+    const baseAlpha = entry * (isFinalStop ? 1 - detailExit : 1);
+    const detailAlpha = entry * (1 - detailExit);
+    const detailSlideY = (1 - entry) * 10 * s - detailExit * 4 * s;
 
     drawBottomScrim(ctx, width, height, baseAlpha);
 
@@ -1259,33 +1223,86 @@ export function renderHudOverlay(
       frame.completedLegs,
       frame.cumulativeDistanceKm,
     );
+    drawDetailStack(ctx, width, height, s, model, {
+      alpha: baseAlpha,
+      detailAlpha,
+      detailSlideY,
+    });
 
-    if (baseAlpha > 0.001) {
-      drawDetailStack(ctx, width, height, s, model, {
-        alpha: baseAlpha,
-        detailAlpha: detailProgress,
-        detailReveal: detailProgress,
-        slideY: 0,
-      });
+    if (detailAlpha > 0.001) {
+      const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
+      const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
+      const labelSlideY = (1 - entry) * 6 * s - detailExit * 4 * s;
+      drawCityLabel(
+        ctx,
+        width,
+        height,
+        s,
+        activeStop,
+        anchor,
+        detailAlpha,
+        bottomLimit,
+        labelSlideY,
+      );
+      drawDistanceLabel(
+        ctx,
+        width,
+        height,
+        s,
+        anchor,
+        detailAlpha,
+        frame.activeLegDistanceKm,
+        bottomLimit,
+        labelSlideY,
+      );
     }
+  } else if (frame.phase === "flight" && activeStop) {
+    const detailReveal = easeOutCubic(clamp((frame.legProgress - 0.68) / 0.28, 0, 1));
+    const labelReveal = easeOutCubic(clamp((frame.legProgress - 0.78) / 0.2, 0, 1));
 
-    if (frame.legProgress > 0.88) {
-      const arrivalAlpha = smoothstep(0.88, 0.965, frame.legProgress);
-      if (arrivalAlpha > 0.001) {
-        const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
-        const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
-        drawCityLabel(ctx, width, height, s, activeStop, anchor, arrivalAlpha, bottomLimit);
-        drawDistanceLabel(
-          ctx,
-          width,
-          height,
-          s,
-          anchor,
-          arrivalAlpha,
-          frame.activeLegDistanceKm,
-          bottomLimit,
-        );
-      }
+    drawBottomScrim(ctx, width, height, 1);
+
+    const model = buildStopModel(
+      activeStop,
+      title,
+      frame.activeStopIndex + 1,
+      totalStops,
+      frame.completedLegs,
+      frame.cumulativeDistanceKm,
+    );
+
+    drawDetailStack(ctx, width, height, s, model, {
+      alpha: 1,
+      detailAlpha: detailReveal,
+      detailSlideY: (1 - detailReveal) * 10 * s,
+    });
+
+    if (labelReveal > 0.001) {
+      const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
+      const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
+      const labelSlideY = (1 - labelReveal) * 6 * s;
+      drawCityLabel(
+        ctx,
+        width,
+        height,
+        s,
+        activeStop,
+        anchor,
+        labelReveal,
+        bottomLimit,
+        labelSlideY,
+      );
+      drawDistanceLabel(
+        ctx,
+        width,
+        height,
+        s,
+        anchor,
+        labelReveal,
+        frame.activeLegDistanceKm,
+        bottomLimit,
+        labelSlideY,
+      );
     }
   } else if (frame.phase === "outro") {
     const progress = clamp(frame.outroProgress, 0, 1);
