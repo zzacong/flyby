@@ -1,10 +1,21 @@
-import { memo, useCallback, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type KeyboardEvent,
+} from "react";
 import { CalendarDays, Download, GripVertical, Trash2 } from "lucide-react";
 import { LocationSearch } from "./LocationSearch";
 import { MonthYearPopover, type StopTimeValue } from "./MonthYearPopover";
 import { useTripStore } from "../store/useTripStore";
 import {
+  clampSpeedScale,
   formatStopTime,
+  SPEED_SCALE_MAX,
+  SPEED_SCALE_MIN,
   type LocationOption,
   type PaceMode,
   type ThemeMode,
@@ -271,6 +282,7 @@ function ItineraryPanelComponent({
   const stops = useTripStore((state) => state.stops);
   const theme = useTripStore((state) => state.theme);
   const pace = useTripStore((state) => state.pace);
+  const speedScale = useTripStore((state) => state.speedScale);
   const setTitle = useTripStore((state) => state.setTitle);
   const addStop = useTripStore((state) => state.addStop);
   const removeStop = useTripStore((state) => state.removeStop);
@@ -278,6 +290,7 @@ function ItineraryPanelComponent({
   const updateStopTime = useTripStore((state) => state.updateStopTime);
   const setTheme = useTripStore((state) => state.setTheme);
   const setPace = useTripStore((state) => state.setPace);
+  const setSpeedScale = useTripStore((state) => state.setSpeedScale);
   const loadSample = useTripStore((state) => state.loadSample);
   const clearStops = useTripStore((state) => state.clearStops);
 
@@ -291,6 +304,8 @@ function ItineraryPanelComponent({
   const distanceKm = Math.round(timeline.totalDistanceKm).toLocaleString("en-US");
   const reelSeconds = Math.round(timeline.totalDurationSec);
   const clampedPercent = Math.max(0, Math.min(100, Math.round(exportPercent)));
+  const speedProgress =
+    ((clampSpeedScale(speedScale) - SPEED_SCALE_MIN) / (SPEED_SCALE_MAX - SPEED_SCALE_MIN)) * 100;
 
   const handleTitleChange = (value: string) => {
     setTitle(value);
@@ -570,6 +585,57 @@ function ItineraryPanelComponent({
                   {option.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="flex min-w-[212px] max-w-[268px] flex-1 flex-col gap-[7px]">
+            <div className="flex items-center justify-between gap-2 pr-0.5 pl-1">
+              <span
+                aria-hidden
+                className="text-[10.5px] font-bold tracking-[0.13em] text-muted uppercase"
+              >
+                Speed
+              </span>
+              <button
+                type="button"
+                onClick={() => setSpeedScale(1)}
+                disabled={speedScale === 1}
+                title={speedScale === 1 ? "Playback speed" : "Reset speed to 1.0×"}
+                aria-label={
+                  speedScale === 1
+                    ? `Playback speed ${speedScale.toFixed(1)} times`
+                    : `Playback speed ${speedScale.toFixed(1)} times. Reset to 1.0 times`
+                }
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular-nums transition-colors ${
+                  speedScale === 1
+                    ? "cursor-default text-muted"
+                    : "bg-[#F1F6FF] text-cobalt hover:bg-[#E4EEFF]"
+                }`}
+              >
+                {speedScale.toFixed(1)}×
+              </button>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <input
+                type="range"
+                min={SPEED_SCALE_MIN}
+                max={SPEED_SCALE_MAX}
+                step={0.1}
+                value={speedScale}
+                onChange={(event) => setSpeedScale(Number(event.target.value))}
+                aria-label="Speed scale"
+                aria-valuetext={`${speedScale.toFixed(1)}×`}
+                className="speed-range"
+                style={{ "--speed-progress": `${speedProgress}%` } as CSSProperties}
+              />
+              <div
+                aria-hidden
+                className="relative mx-[7px] h-3.5 font-mono text-[9px] leading-none font-medium tracking-[-0.01em] text-faint tabular-nums select-none"
+              >
+                <span className="absolute left-0">0.5×</span>
+                <span className="absolute left-[25%] -translate-x-1/2">1×</span>
+                <span className="absolute right-0">2.5×</span>
+              </div>
             </div>
           </div>
         </div>

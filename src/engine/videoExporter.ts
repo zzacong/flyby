@@ -17,6 +17,8 @@ export interface ExportOptions {
   stops: TripStop[];
   theme: ThemeMode;
   pace: PaceMode;
+  /** Default 1. */
+  speedScale?: number;
   /** Default 1080. */
   width?: number;
   /** Default 1920. */
@@ -472,7 +474,7 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
     throw new RangeError("Export width and height must be at least 1 pixel.");
   }
 
-  const timeline: TripTimeline = buildTimeline(stops, pace);
+  const timeline: TripTimeline = buildTimeline(stops, pace, options.speedScale ?? 1);
   if (!Number.isFinite(timeline.totalDurationSec) || timeline.totalDurationSec <= 0) {
     throw new Error("Cannot export a trip with zero duration.");
   }

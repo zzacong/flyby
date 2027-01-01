@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { SAMPLE_STOPS } from "../data/locations";
+import { clampSpeedScale } from "../types";
 import type { LocationOption, PaceMode, ThemeMode, TripStop } from "../types";
 
 const DEFAULT_TITLE = "2026 Flights";
@@ -10,6 +11,7 @@ export interface TripStore {
   stops: TripStop[];
   theme: ThemeMode;
   pace: PaceMode;
+  speedScale: number;
   showSafeZones: boolean;
   setTitle: (title: string) => void;
   addStop: (location: LocationOption) => TripStop;
@@ -18,6 +20,7 @@ export interface TripStore {
   updateStopTime: (id: string, time: { month?: number; year?: number }) => void;
   setTheme: (theme: ThemeMode) => void;
   setPace: (pace: PaceMode) => void;
+  setSpeedScale: (scale: number) => void;
   setShowSafeZones: (show: boolean) => void;
   loadSample: () => void;
   clearStops: () => void;
@@ -44,6 +47,7 @@ export const useTripStore = create<TripStore>()(
       stops: cloneSampleStops(),
       theme: "daylight",
       pace: "normal",
+      speedScale: 1,
       showSafeZones: false,
 
       setTitle: (title) => set({ title }),
@@ -110,6 +114,8 @@ export const useTripStore = create<TripStore>()(
 
       setTheme: (theme) => set({ theme }),
       setPace: (pace) => set({ pace }),
+      setSpeedScale: (scale) =>
+        set({ speedScale: Math.round(clampSpeedScale(scale) * 10) / 10 }),
       setShowSafeZones: (showSafeZones) => set({ showSafeZones }),
 
       loadSample: () =>
@@ -127,6 +133,7 @@ export const useTripStore = create<TripStore>()(
         stops: state.stops,
         theme: state.theme,
         pace: state.pace,
+        speedScale: state.speedScale,
       }),
     },
   ),

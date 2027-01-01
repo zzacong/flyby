@@ -1,3 +1,4 @@
+import { clampSpeedScale } from "../types";
 import type {
   LatLng,
   PaceMode,
@@ -258,8 +259,14 @@ function collectVisited(stops: readonly TripStop[], lastStopIndex: number): stri
   return result;
 }
 
-export function buildTimeline(stops: readonly TripStop[], pace: PaceMode): TripTimeline {
+export function buildTimeline(
+  stops: readonly TripStop[],
+  pace: PaceMode,
+  speedScale = 1,
+): TripTimeline {
   const paceMultiplier = PACE_MULTIPLIERS[pace] ?? 1;
+  const clampedSpeedScale = clampSpeedScale(speedScale);
+  const effectiveDurationMultiplier = paceMultiplier / clampedSpeedScale;
   const stopList: TripStop[] = stops.map((stop) => ({ ...stop }));
   const legDistancesKm: number[] = [];
   for (let i = 0; i < stopList.length - 1; i++) {
@@ -275,6 +282,7 @@ export function buildTimeline(stops: readonly TripStop[], pace: PaceMode): TripT
     return {
       pace,
       paceMultiplier,
+      speedScale: clampedSpeedScale,
       stops: [],
       segments: [],
       totalDurationSec: 0,
@@ -287,11 +295,12 @@ export function buildTimeline(stops: readonly TripStop[], pace: PaceMode): TripT
   }
 
   if (stopList.length === 1) {
-    const durationSec = SINGLE_STOP_BASE_SEC * paceMultiplier;
+    const durationSec = SINGLE_STOP_BASE_SEC * effectiveDurationMultiplier;
     const segments: TimelineSegment[] = [{ kind: "stop", startSec: 0, durationSec, stopIndex: 0 }];
     return {
       pace,
       paceMultiplier,
+      speedScale: clampedSpeedScale,
       stops: stopList,
       segments,
       totalDurationSec: durationSec,
@@ -308,7 +317,7 @@ export function buildTimeline(stops: readonly TripStop[], pace: PaceMode): TripT
   let cursor = 0;
 
   const pushStop = (stopIndex: number, baseSec: number): void => {
-    const durationSec = baseSec * paceMultiplier;
+    const durationSec = baseSec * effectiveDurationMultiplier;
     segments.push({ kind: "stop", startSec: cursor, durationSec, stopIndex });
     stopStartTimes[stopIndex] = cursor;
     cursor += durationSec;
@@ -318,7 +327,7 @@ export function buildTimeline(stops: readonly TripStop[], pace: PaceMode): TripT
 
   for (let legIndex = 0; legIndex < legDistancesKm.length; legIndex++) {
     const distanceKm = legDistancesKm[legIndex] ?? 0;
-    const durationSec = flightBaseDurationSec(distanceKm) * paceMultiplier;
+    const durationSec = flightBaseDurationSec(distanceKm) * effectiveDurationMultiplier;
     segments.push({
       kind: "flight",
       startSec: cursor,
@@ -334,13 +343,14 @@ export function buildTimeline(stops: readonly TripStop[], pace: PaceMode): TripT
     pushStop(legIndex + 1, ARRIVAL_STOP_BASE_SEC);
   }
 
-  const outroDurationSec = OUTRO_BASE_SEC * paceMultiplier;
+  const outroDurationSec = OUTRO_BASE_SEC * effectiveDurationMultiplier;
   segments.push({ kind: "outro", startSec: cursor, durationSec: outroDurationSec });
   cursor += outroDurationSec;
 
   return {
     pace,
     paceMultiplier,
+    speedScale: clampedSpeedScale,
     stops: stopList,
     segments,
     totalDurationSec: cursor,

@@ -2,6 +2,16 @@ export type ThemeMode = "daylight" | "night";
 
 export type PaceMode = "snappy" | "normal" | "cinematic";
 
+export const SPEED_SCALE_MIN = 0.5;
+export const SPEED_SCALE_MAX = 2.5;
+
+export function clampSpeedScale(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+  if (scale < SPEED_SCALE_MIN) return SPEED_SCALE_MIN;
+  if (scale > SPEED_SCALE_MAX) return SPEED_SCALE_MAX;
+  return scale;
+}
+
 export interface LatLng {
   lat: number;
   lng: number;
@@ -106,6 +116,8 @@ export type TimelineSegment = StopSegment | FlightSegment | OutroSegment;
 export interface TripTimeline {
   pace: PaceMode;
   paceMultiplier: number;
+  /** 1.0 = normal speed; 2.0 = twice as fast / half duration. */
+  speedScale: number;
   stops: TripStop[];
   segments: TimelineSegment[];
   totalDurationSec: number;

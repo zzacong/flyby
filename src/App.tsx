@@ -27,8 +27,12 @@ export default function App() {
   const stops = useTripStore((state) => state.stops);
   const theme = useTripStore((state) => state.theme);
   const pace = useTripStore((state) => state.pace);
+  const speedScale = useTripStore((state) => state.speedScale);
 
-  const timeline = useMemo(() => buildTimeline(stops, pace), [stops, pace]);
+  const timeline = useMemo(
+    () => buildTimeline(stops, pace, speedScale),
+    [stops, pace, speedScale],
+  );
   const total = timeline.totalDurationSec;
 
   const [timeSec, setTimeSec] = useState(0);
@@ -100,6 +104,7 @@ export default function App() {
         stops,
         theme,
         pace,
+        speedScale,
         onProgress: handleProgress,
         signal: controller.signal,
       });
@@ -118,7 +123,7 @@ export default function App() {
       if (abortRef.current === controller) abortRef.current = null;
       setExportPercent(null);
     }
-  }, [pace, showToast, stops, theme, title]);
+  }, [pace, showToast, speedScale, stops, theme, title]);
 
   const handleExportClick = useCallback(() => {
     void handleExport();
