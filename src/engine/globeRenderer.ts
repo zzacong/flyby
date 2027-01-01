@@ -45,6 +45,11 @@ const PLANE_APPARENT_SCALE = 0.053;
 
 const HIGHLIGHT_WIDTH = 4096;
 const HIGHLIGHT_HEIGHT = 2048;
+const HIGHLIGHT_PREVIEW_WIDTH = 2048;
+const HIGHLIGHT_PREVIEW_HEIGHT = 1024;
+const HIGHLIGHT_PREVIEW_MAX_WIDTH = 600;
+const HIGHLIGHT_LINE_WIDTH = 2.2;
+const HIGHLIGHT_GLOW_WIDTH_MULTIPLIER = 2.6;
 
 const TEXTURE_URLS = {
   day: "/textures/earth-day.jpg",
@@ -222,8 +227,6 @@ interface ThemePalette {
   highlightFill: string;
   highlightStroke: string;
   highlightGlow: string;
-  highlightUnderStroke: string | null;
-  highlightShadowBlur: number;
 }
 
 const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
@@ -263,9 +266,7 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     shadowOpacity: 0.34,
     highlightFill: "rgba(184, 107, 67, 0.72)",
     highlightStroke: "#F8B878",
-    highlightGlow: "rgba(248, 184, 120, 0.9)",
-    highlightUnderStroke: null,
-    highlightShadowBlur: 9,
+    highlightGlow: "rgba(248, 184, 120, 0.28)",
   },
   daylight: {
     background: 0x0c1f3a,
@@ -303,9 +304,7 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     shadowOpacity: 0.24,
     highlightFill: "rgba(251, 191, 36, 0.34)",
     highlightStroke: "#FDE68A",
-    highlightGlow: "rgba(253, 230, 138, 0.8)",
-    highlightUnderStroke: "rgba(146, 64, 14, 0.45)",
-    highlightShadowBlur: 8,
+    highlightGlow: "rgba(253, 230, 138, 0.28)",
   },
 };
 
@@ -350,23 +349,24 @@ function traceRing(
   if (started && continuous) ctx.closePath();
 }
 
-function drawCountryHighlight(
+function paintCountryHighlights(
+  ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
   visitedIsoNumerics: readonly string[],
   theme: ThemeMode,
 ): void {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
   if (visitedIsoNumerics.length === 0) return;
 
   const palette = THEME_PALETTES[theme];
   const scaleX = canvas.width / 360;
   const scaleY = canvas.height / 180;
+  const baseLineWidth = HIGHLIGHT_LINE_WIDTH * (canvas.width / HIGHLIGHT_WIDTH);
   const seen = new Set<string>();
+
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
 
   for (const isoNumeric of visitedIsoNumerics) {
     const key = normalizeIsoNumeric(isoNumeric);
@@ -383,30 +383,28 @@ function drawCountryHighlight(
       ctx.fillStyle = palette.highlightFill;
       ctx.fill("evenodd");
 
-      // Soft halo underneath the crisp border so the highlight glows on night Earth.
-      ctx.save();
-      if (palette.highlightUnderStroke) {
-        ctx.strokeStyle = palette.highlightUnderStroke;
-        ctx.lineWidth = 5;
-        ctx.stroke();
-      } else {
-        ctx.shadowColor = palette.highlightGlow;
-        ctx.shadowBlur = palette.highlightShadowBlur;
-        ctx.strokeStyle = palette.highlightGlow;
-        ctx.lineWidth = 4.8;
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      ctx.save();
-      ctx.shadowColor = palette.highlightGlow;
-      ctx.shadowBlur = palette.highlightShadowBlur * 0.55;
-      ctx.strokeStyle = palette.highlightStroke;
-      ctx.lineWidth = 2.2;
+      // Two-pass strokes avoid Gaussian shadowBlur, which stalls iOS Safari CoreGraphics.
+      ctx.strokeStyle = palette.highlightGlow;
+      ctx.lineWidth = baseLineWidth * HIGHLIGHT_GLOW_WIDTH_MULTIPLIER;
       ctx.stroke();
-      ctx.restore();
+
+      ctx.strokeStyle = palette.highlightStroke;
+      ctx.lineWidth = baseLineWidth;
+      ctx.stroke();
     }
   }
+}
+
+function drawCountryHighlight(
+  canvas: HTMLCanvasElement,
+  visitedIsoNumerics: readonly string[],
+  theme: ThemeMode,
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  paintCountryHighlights(ctx, canvas, visitedIsoNumerics, theme);
 }
 
 // ── Procedural airliner geometry ────────────────────────────────────────────
@@ -880,6 +878,8 @@ export class GlobeRenderer {
   private disposed = false;
   private currentTheme: ThemeMode | null = null;
   private highlightKey: string | null = null;
+  private lastHighlightTheme: ThemeMode | null = null;
+  private lastPaintedIsos: string[] = [];
 
   private readonly ownedGeometries: THREE.BufferGeometry[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
@@ -1077,8 +1077,9 @@ export class GlobeRenderer {
 
     // Visited-country overlay sphere.
     this.highlightCanvas = document.createElement("canvas");
-    this.highlightCanvas.width = HIGHLIGHT_WIDTH;
-    this.highlightCanvas.height = HIGHLIGHT_HEIGHT;
+    const hdHighlight = width > HIGHLIGHT_PREVIEW_MAX_WIDTH;
+    this.highlightCanvas.width = hdHighlight ? HIGHLIGHT_WIDTH : HIGHLIGHT_PREVIEW_WIDTH;
+    this.highlightCanvas.height = hdHighlight ? HIGHLIGHT_HEIGHT : HIGHLIGHT_PREVIEW_HEIGHT;
     this.highlightTexture = this.trackTexture(new THREE.CanvasTexture(this.highlightCanvas));
     this.highlightTexture.colorSpace = THREE.SRGBColorSpace;
     this.highlightTexture.anisotropy = maxAnisotropy;
@@ -1704,7 +1705,29 @@ export class GlobeRenderer {
     const key = `${visitedIsoNumerics.join(",")}:${theme}`;
     if (key === this.highlightKey) return;
     this.highlightKey = key;
-    drawCountryHighlight(this.highlightCanvas, visitedIsoNumerics, theme);
+
+    const previous = this.lastPaintedIsos;
+    let addedIsos: readonly string[] | null = null;
+    if (theme === this.lastHighlightTheme && visitedIsoNumerics.length > previous.length) {
+      let sharesPrefix = true;
+      for (let i = 0; i < previous.length; i++) {
+        if (visitedIsoNumerics[i] !== previous[i]) {
+          sharesPrefix = false;
+          break;
+        }
+      }
+      if (sharesPrefix) addedIsos = visitedIsoNumerics.slice(previous.length);
+    }
+
+    if (addedIsos) {
+      const ctx = this.highlightCanvas.getContext("2d");
+      if (ctx) paintCountryHighlights(ctx, this.highlightCanvas, addedIsos, theme);
+    } else {
+      drawCountryHighlight(this.highlightCanvas, visitedIsoNumerics, theme);
+    }
+
+    this.lastHighlightTheme = theme;
+    this.lastPaintedIsos = [...visitedIsoNumerics];
     this.highlightTexture.needsUpdate = true;
   }
 

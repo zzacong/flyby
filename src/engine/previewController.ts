@@ -27,6 +27,21 @@ export interface PreviewPlayback {
   onTimeChange: Dispatch<SetStateAction<number>>;
 }
 
+const TIME_SYNC_INTERVAL_MS = 90;
+const TIME_EPSILON_SEC = 0.001;
+
+function activeStopIndexAt(timeline: TripTimeline, timeSec: number): number {
+  const { stops, segments } = timeline;
+  if (stops.length === 0) return -1;
+  for (const segment of segments) {
+    if (timeSec >= segment.startSec + segment.durationSec) continue;
+    if (segment.kind === "stop") return segment.stopIndex;
+    if (segment.kind === "flight") return segment.toStopIndex;
+    return stops.length - 1;
+  }
+  return stops.length - 1;
+}
+
 export function pixelRatio(): number {
   return Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
 }
@@ -46,6 +61,11 @@ export class PreviewController {
   private playbackTotal = 0;
   private playbackOnTimeChange: Dispatch<SetStateAction<number>> | null = null;
   private playbackRaf: number | null = null;
+  private liveTimeSec = 0;
+  private lastEmittedTimeSec: number | null = null;
+  private pendingSyncTimes: number[] = [];
+  private lastSyncAt = 0;
+  private lastActiveStopIndex = -1;
 
   constructor(
     globeRef: RefObject<GlobeRenderer | null>,
@@ -56,6 +76,7 @@ export class PreviewController {
   }
 
   update(view: PreviewView, playback: PreviewPlayback): void {
+    const previousView = this.view;
     this.view = view;
 
     const playbackChanged =
@@ -64,14 +85,98 @@ export class PreviewController {
       this.playbackOnTimeChange !== playback.onTimeChange;
 
     if (playbackChanged) {
+      const wasActive = this.isPlaybackActive();
+      const previousOnTimeChange = this.playbackOnTimeChange;
+      const previousLiveTime = this.liveTimeSec;
       this.playbackPlaying = playback.playing;
       this.playbackTotal = playback.total;
       this.playbackOnTimeChange = playback.onTimeChange;
       this.stopPlayback();
+
+      if (wasActive && !playback.playing) {
+        const finalTime =
+          playback.total > 0 ? Math.min(Math.max(previousLiveTime, 0), playback.total) : 0;
+        this.liveTimeSec = finalTime;
+        this.lastEmittedTimeSec = finalTime;
+        this.pendingSyncTimes.length = 0;
+        this.lastSyncAt = performance.now();
+        this.lastActiveStopIndex = activeStopIndexAt(view.timeline, finalTime);
+        const notify = playback.onTimeChange ?? previousOnTimeChange;
+        if (notify && Math.abs(view.safeTime - finalTime) > TIME_EPSILON_SEC) {
+          this.recordPendingSync(finalTime);
+          notify(finalTime);
+        }
+        this.draw(finalTime);
+        return;
+      }
+
+      this.syncClockFromView(view);
       this.reconcilePlayback();
+      this.scheduleDraw();
+      return;
     }
 
+    if (this.isPlaybackActive()) {
+      if (this.consumePendingSync(view.safeTime)) {
+        if (this.viewContentChanged(previousView, view)) this.scheduleDraw();
+        return;
+      }
+
+      const lastEmitted = this.lastEmittedTimeSec;
+      const userChangedTime =
+        lastEmitted === null || Math.abs(view.safeTime - lastEmitted) > TIME_EPSILON_SEC;
+      if (userChangedTime) {
+        this.liveTimeSec = view.safeTime;
+        this.lastEmittedTimeSec = view.safeTime;
+        this.pendingSyncTimes.length = 0;
+        this.lastSyncAt = performance.now();
+        this.lastActiveStopIndex = activeStopIndexAt(view.timeline, view.safeTime);
+        this.scheduleDraw();
+        return;
+      }
+
+      if (this.viewContentChanged(previousView, view)) this.scheduleDraw();
+      return;
+    }
+
+    this.syncClockFromView(view);
     this.scheduleDraw();
+  }
+
+  private syncClockFromView(view: PreviewView): void {
+    this.liveTimeSec = view.safeTime;
+    this.lastEmittedTimeSec = view.safeTime;
+    this.pendingSyncTimes.length = 0;
+    this.lastSyncAt = performance.now();
+    this.lastActiveStopIndex = activeStopIndexAt(view.timeline, view.safeTime);
+  }
+
+  private recordPendingSync(timeSec: number): void {
+    this.pendingSyncTimes.push(timeSec);
+    if (this.pendingSyncTimes.length > 8) this.pendingSyncTimes.shift();
+  }
+
+  private consumePendingSync(safeTime: number): boolean {
+    for (let index = 0; index < this.pendingSyncTimes.length; index += 1) {
+      if (Math.abs(this.pendingSyncTimes[index] - safeTime) <= TIME_EPSILON_SEC) {
+        this.pendingSyncTimes.splice(0, index + 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private viewContentChanged(previous: PreviewView | null, next: PreviewView): boolean {
+    if (!previous) return true;
+    return (
+      previous.ready !== next.ready ||
+      previous.size.width !== next.size.width ||
+      previous.size.height !== next.size.height ||
+      previous.timeline !== next.timeline ||
+      previous.displayTitle !== next.displayTitle ||
+      previous.theme !== next.theme ||
+      previous.showSafeZones !== next.showSafeZones
+    );
   }
 
   suspend(): void {
@@ -94,7 +199,7 @@ export class PreviewController {
     });
   }
 
-  private draw(): void {
+  private draw(timeSec?: number): void {
     if (this.suspended) return;
     const view = this.view;
     if (!view) return;
@@ -146,7 +251,9 @@ export class PreviewController {
 
     if (view.timeline.stops.length === 0) return;
 
-    const frame = evaluateTimeline(view.timeline, view.safeTime);
+    const renderTimeSec =
+      timeSec ?? (this.isPlaybackActive() ? this.liveTimeSec : view.safeTime);
+    const frame = evaluateTimeline(view.timeline, renderTimeSec);
 
     try {
       globe.render({ stops: view.timeline.stops, frame, theme: view.theme });
@@ -189,16 +296,28 @@ export class PreviewController {
       this.playbackRaf = null;
       if (!this.isPlaybackActive()) return;
 
+      const view = this.view;
       const total = this.playbackTotal;
       const onTimeChange = this.playbackOnTimeChange;
-      if (!onTimeChange) return;
+      if (!view || !onTimeChange) return;
 
       const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
-      onTimeChange((previous) => {
-        const next = (previous >= total ? 0 : previous) + delta;
-        return next >= total ? 0 : next;
-      });
+      const advanced = (this.liveTimeSec >= total ? 0 : this.liveTimeSec) + delta;
+      const next = advanced >= total ? 0 : advanced;
+      this.liveTimeSec = next;
+
+      this.draw(next);
+
+      const activeStopIndex = activeStopIndexAt(view.timeline, next);
+      const stopChanged = activeStopIndex !== this.lastActiveStopIndex;
+      if (stopChanged || now - this.lastSyncAt >= TIME_SYNC_INTERVAL_MS) {
+        this.lastActiveStopIndex = activeStopIndex;
+        this.lastSyncAt = now;
+        this.lastEmittedTimeSec = next;
+        this.recordPendingSync(next);
+        onTimeChange(next);
+      }
 
       if (!this.isPlaybackActive()) return;
       this.playbackRaf = requestAnimationFrame(tick);

@@ -25,6 +25,37 @@ const REELS_SAFE_TOP = 0.14;
 const REELS_SAFE_BOTTOM = 0.24;
 const REELS_SAFE_RIGHT = 0.16;
 
+const TEXT_SHADOW_COLOR = "rgba(2, 6, 23, 0.55)";
+const FLOAT_HALO_COLOR = "rgba(2, 6, 23, 0.58)";
+
+function applyTextShadow(ctx: CanvasRenderingContext2D, s: number): void {
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = TEXT_SHADOW_COLOR;
+  ctx.shadowOffsetY = 1.5 * s;
+}
+
+function drawWarmDot(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  glowColor: string,
+): void {
+  ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = glowColor;
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function clamp(value: number, min: number, max: number): number {
   if (value < min) return min;
   if (value > max) return max;
@@ -280,9 +311,7 @@ function drawHeadline(
   ctx.textBaseline = "middle";
   ctx.font = fontString(800, fontSize);
   ctx.fillStyle = "#FFFFFF";
-  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
-  ctx.shadowBlur = 12 * s;
-  ctx.shadowOffsetY = 2 * s;
+  applyTextShadow(ctx, s);
   ctx.fillText(text, x, centerY, maxWidth);
   ctx.restore();
 }
@@ -302,9 +331,7 @@ function drawCountryLine(
   ctx.textBaseline = "middle";
   ctx.font = fontString(500, fontSize);
   ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
-  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
-  ctx.shadowBlur = 8 * s;
-  ctx.shadowOffsetY = 1.5 * s;
+  applyTextShadow(ctx, s);
   ctx.fillText(text, x, centerY, maxWidth);
   ctx.restore();
 }
@@ -324,9 +351,7 @@ function drawDateLabel(
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "rgba(203, 213, 225, 0.78)";
-  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
-  ctx.shadowBlur = 6 * s;
-  ctx.shadowOffsetY = 1.5 * s;
+  applyTextShadow(ctx, s);
   ctx.fillText(label, x, top + height / 2 + 0.5 * s);
   ctx.restore();
 }
@@ -353,20 +378,11 @@ function drawStatsLine(
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
 
-  ctx.save();
-  ctx.shadowColor = "rgba(249, 115, 22, 0.9)";
-  ctx.shadowBlur = 8 * s;
-  ctx.fillStyle = "#F97316";
-  ctx.beginPath();
-  ctx.arc(dotCenterX, centerY, dotSize / 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  drawWarmDot(ctx, dotCenterX, centerY, dotSize / 2, "#F97316", "rgba(249, 115, 22, 0.25)");
 
   ctx.font = fontString(500, fontSize);
   ctx.fillStyle = "rgba(226, 232, 240, 0.84)";
-  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
-  ctx.shadowBlur = 6 * s;
-  ctx.shadowOffsetY = 1.5 * s;
+  applyTextShadow(ctx, s);
   ctx.fillText(text, textX, centerY + 0.5 * s, textMaxWidth);
   ctx.restore();
 }
@@ -384,9 +400,7 @@ function drawEyebrow(
   ctx.save();
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
-  ctx.shadowBlur = 8 * s;
-  ctx.shadowOffsetY = 1.5 * s;
+  applyTextShadow(ctx, s);
 
   let cursorX = x;
   ctx.font = fontString(700, fontSize, MONO_FONT_STACK);
@@ -399,14 +413,7 @@ function drawEyebrow(
   const dotRadius = 3 * s;
   const dotGap = 8 * s;
   const dotCenterX = cursorX + dotGap + dotRadius;
-  ctx.save();
-  ctx.shadowColor = "rgba(245, 158, 11, 0.95)";
-  ctx.shadowBlur = 8 * s;
-  ctx.fillStyle = "#F59E0B";
-  ctx.beginPath();
-  ctx.arc(dotCenterX, centerY, dotRadius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  drawWarmDot(ctx, dotCenterX, centerY, dotRadius, "#F59E0B", "rgba(245, 158, 11, 0.25)");
   cursorX = dotCenterX + dotRadius + dotGap;
 
   // Letter-spacing is wide, so budget one trailing tracking step of slack.
@@ -416,9 +423,7 @@ function drawEyebrow(
   if (right && available > 1) {
     let size = fontSize;
     ctx.save();
-    ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
-    ctx.shadowBlur = 8 * s;
-    ctx.shadowOffsetY = 1.5 * s;
+    applyTextShadow(ctx, s);
     ctx.font = fontString(600, size, MONO_FONT_STACK);
     setLetterSpacing(ctx, `${tracking.toFixed(2)}px`);
     const measured = ctx.measureText(right).width;
@@ -619,9 +624,7 @@ function drawDetailStack(
       ctx.font = fontString(400, flagSize, EMOJI_FONT_STACK);
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.shadowColor = "rgba(2, 6, 23, 0.45)";
-      ctx.shadowBlur = 8 * s;
-      ctx.shadowOffsetY = 2 * s;
+      applyTextShadow(ctx, s);
       ctx.fillStyle = "#FFFFFF";
       ctx.fillText(model.flag.trim(), marginX, flagCenterY);
       ctx.restore();
@@ -688,16 +691,47 @@ function drawDetailStack(
 
 // ── On-map floating labels ──────────────────────────────────────────────────
 
-const FLOAT_SHADOW_COLOR = "rgba(2, 6, 23, 0.85)";
+const digitWidthCache = new Map<string, number>();
+const glyphWidthCache = new Map<string, number>();
+const MAX_GLYPH_WIDTH_CACHE = 512;
+
+if (typeof document !== "undefined") {
+  document.fonts.addEventListener("loadingdone", () => {
+    digitWidthCache.clear();
+    glyphWidthCache.clear();
+  });
+}
+
+function cachedDigitWidth(ctx: CanvasRenderingContext2D, font: string): number {
+  const cached = digitWidthCache.get(font);
+  if (cached !== undefined) return cached;
+  ctx.font = font;
+  let width = 0;
+  for (const digit of "0123456789") {
+    width = Math.max(width, ctx.measureText(digit).width);
+  }
+  if (digitWidthCache.size >= 128) digitWidthCache.clear();
+  digitWidthCache.set(font, width);
+  return width;
+}
+
+function cachedGlyphWidth(ctx: CanvasRenderingContext2D, font: string, char: string): number {
+  const key = `${font}\u0000${char}`;
+  const cached = glyphWidthCache.get(key);
+  if (cached !== undefined) return cached;
+  ctx.font = font;
+  const width = ctx.measureText(char).width;
+  if (glyphWidthCache.size >= MAX_GLYPH_WIDTH_CACHE) glyphWidthCache.clear();
+  glyphWidthCache.set(key, width);
+  return width;
+}
 
 function tabularAdvanceWidth(ctx: CanvasRenderingContext2D, text: string): number {
-  let digitWidth = 0;
-  for (const digit of "0123456789") {
-    digitWidth = Math.max(digitWidth, ctx.measureText(digit).width);
-  }
+  const font = ctx.font;
+  const digitWidth = cachedDigitWidth(ctx, font);
   let total = 0;
   for (const char of text) {
-    total += char >= "0" && char <= "9" ? digitWidth : ctx.measureText(char).width;
+    total += char >= "0" && char <= "9" ? digitWidth : cachedGlyphWidth(ctx, font, char);
   }
   return total;
 }
@@ -716,45 +750,38 @@ function drawFloatingText(
   ctx.font = font;
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#FFFFFF";
-
-  // Soft halo first, then a tight dark shadow, then a clean fill on top.
-  const passes = [
-    { color: FLOAT_SHADOW_COLOR, blur: 16 * s, offsetY: 3 * s },
-    { color: FLOAT_SHADOW_COLOR, blur: 3.5 * s, offsetY: 1 * s },
-    { color: "transparent", blur: 0, offsetY: 0 },
-  ];
+  ctx.strokeStyle = FLOAT_HALO_COLOR;
+  ctx.lineWidth = 3.5 * s;
+  ctx.lineJoin = "round";
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
+  ctx.shadowOffsetY = 0;
 
   if (tabularDigits) {
     ctx.textAlign = "left";
-    const digitWidth = Math.max(
-      ...Array.from("0123456789", (digit) => ctx.measureText(digit).width),
-    );
+    const digitWidth = cachedDigitWidth(ctx, font);
     const glyphs: Array<{ char: string; x: number }> = [];
     let totalWidth = 0;
     for (const char of text) {
       glyphs.push({ char, x: totalWidth });
-      totalWidth += char >= "0" && char <= "9" ? digitWidth : ctx.measureText(char).width;
+      totalWidth += char >= "0" && char <= "9" ? digitWidth : cachedGlyphWidth(ctx, font, char);
     }
     const startX = centerX - totalWidth / 2;
-    for (const pass of passes) {
-      ctx.shadowColor = pass.color;
-      ctx.shadowBlur = pass.blur;
-      ctx.shadowOffsetY = pass.offsetY;
-      for (const glyph of glyphs) {
-        ctx.fillText(glyph.char, startX + glyph.x, centerY);
-      }
+    for (const glyph of glyphs) {
+      ctx.strokeText(glyph.char, startX + glyph.x, centerY);
+    }
+    applyTextShadow(ctx, s);
+    for (const glyph of glyphs) {
+      ctx.fillText(glyph.char, startX + glyph.x, centerY);
     }
     ctx.restore();
     return;
   }
 
   ctx.textAlign = "center";
-  for (const pass of passes) {
-    ctx.shadowColor = pass.color;
-    ctx.shadowBlur = pass.blur;
-    ctx.shadowOffsetY = pass.offsetY;
-    ctx.fillText(text, centerX, centerY);
-  }
+  ctx.strokeText(text, centerX, centerY);
+  applyTextShadow(ctx, s);
+  ctx.fillText(text, centerX, centerY);
   ctx.restore();
 }
 
@@ -910,19 +937,27 @@ function drawSafeZones(
   ctx.fillRect(0, bottomY, width, height - bottomY);
   ctx.fillRect(rightX, topY, width - rightX, bottomY - topY);
 
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.68)";
+  const strokeGuides = () => {
+    ctx.beginPath();
+    ctx.moveTo(0, topY);
+    ctx.lineTo(width, topY);
+    ctx.moveTo(0, bottomY);
+    ctx.lineTo(width, bottomY);
+    ctx.moveTo(rightX, 0);
+    ctx.lineTo(rightX, height);
+    ctx.stroke();
+  };
   ctx.lineWidth = Math.max(1, 1 * s);
   ctx.setLineDash([6 * s, 5 * s]);
-  ctx.shadowColor = "rgba(2, 6, 23, 0.6)";
-  ctx.shadowBlur = 3 * s;
-  ctx.beginPath();
-  ctx.moveTo(0, topY);
-  ctx.lineTo(width, topY);
-  ctx.moveTo(0, bottomY);
-  ctx.lineTo(width, bottomY);
-  ctx.moveTo(rightX, 0);
-  ctx.lineTo(rightX, height);
-  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
+  ctx.save();
+  ctx.translate(0, 1.5 * s);
+  ctx.strokeStyle = "rgba(2, 6, 23, 0.6)";
+  strokeGuides();
+  ctx.restore();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.68)";
+  strokeGuides();
   ctx.restore();
 
   drawGuideBadge(ctx, s, "REELS TOP 14%", 10 * s, topY - 11 * s, 0, "left");
@@ -960,9 +995,7 @@ function drawOutroHeader(
     ctx.font = fontString(800, titleSize);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.shadowColor = "rgba(2, 6, 23, 0.65)";
-    ctx.shadowBlur = 18 * s;
-    ctx.shadowOffsetY = 3 * s;
+    applyTextShadow(ctx, s);
     ctx.fillStyle = "#FFFFFF";
     ctx.fillText(model.title, centerX, titleCenterY, maxWidth);
     ctx.restore();
@@ -1013,9 +1046,7 @@ function drawOutroHeader(
   let cursorX = centerX - row.total / 2;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(2, 6, 23, 0.5)";
-  ctx.shadowBlur = 8 * s;
-  ctx.shadowOffsetY = 1.5 * s;
+  applyTextShadow(ctx, s);
 
   for (let i = 0; i < model.flags.length; i++) {
     const flag = model.flags[i];
@@ -1139,9 +1170,7 @@ function drawOutroStatsStrip(
     setLetterSpacing(ctx, `${valueTracking.toFixed(2)}px`);
     ctx.font = fontString(800, valueSize);
     ctx.fillStyle = "#FFFFFF";
-    ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
-    ctx.shadowBlur = 10 * s;
-    ctx.shadowOffsetY = 2 * s;
+    applyTextShadow(ctx, s);
     ctx.fillText(column.value, columnX, valueCenterY, columnTextWidth);
     ctx.restore();
 
@@ -1149,9 +1178,7 @@ function drawOutroStatsStrip(
     setLetterSpacing(ctx, `${effectiveLabelTracking.toFixed(2)}px`);
     ctx.font = fontString(600, labelSize);
     ctx.fillStyle = "rgba(226, 232, 240, 0.68)";
-    ctx.shadowColor = "rgba(2, 6, 23, 0.4)";
-    ctx.shadowBlur = 4 * s;
-    ctx.shadowOffsetY = 1 * s;
+    applyTextShadow(ctx, s);
     ctx.fillText(column.label, columnX, labelCenterY, columnTextWidth);
     ctx.restore();
 
