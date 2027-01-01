@@ -1378,6 +1378,25 @@ function normalizeSearchText(value: string): string {
     .trim();
 }
 
+const CJK_QUERY_PATTERN = /[\u3400-\u9FFF]/u;
+
+function isChineseText(value: string): boolean {
+  return CJK_QUERY_PATTERN.test(value);
+}
+
+const TRADITIONAL_CHINESE_CHARACTERS = new Set(
+  Array.from(
+    "奧時麥蘭國臘島愛爾義羅亞緬賓達烏敘灣臺東聯茲別葉內薩馬盧蘇維倫貝買魯關紐幾岡橫濱廣戶澤長沖繩慶廈門漢張連鄭齊麗瀋陽寧無錫雲陝貴肅龍遼蓮墾濟檳晉崙邁萊華貢峴會順莊灘務霧萬邊齋納欽則滿庫溫設圖徹劍橋賽漁瑪諾畢聖費熱窩輔參開歷約蓋頓舊磯鳳鹽嶼櫚鎮峽優勝婁傑騷懷復節凱臥崗絲靈黃屬",
+  ),
+);
+
+function hasTraditionalChinese(value: string): boolean {
+  for (const char of value) {
+    if (TRADITIONAL_CHINESE_CHARACTERS.has(char)) return true;
+  }
+  return false;
+}
+
 function buildCountryLocations(seeds: readonly CountrySeed[]): LocationOption[] {
   return seeds.map(([name, countryCode, isoNumeric, lat, lng, aliases]): LocationOption => ({
     id: `country:${countryCode.toLowerCase()}`,
@@ -1398,6 +1417,16 @@ const COUNTRY_LOCATIONS = buildCountryLocations(ALL_COUNTRY_SEEDS);
 const COUNTRY_BY_CODE = new Map<string, LocationOption>(
   COUNTRY_LOCATIONS.map((country) => [country.countryCode, country]),
 );
+
+const COUNTRY_ZH_ALIASES_BY_CODE = new Map<string, readonly string[]>();
+const COUNTRY_ZH_BY_CODE = new Map<string, string>();
+for (const country of COUNTRY_LOCATIONS) {
+  const zhAliases = (country.aliases ?? []).filter(isChineseText);
+  const firstZhAlias = zhAliases[0];
+  if (firstZhAlias === undefined) continue;
+  COUNTRY_ZH_ALIASES_BY_CODE.set(country.countryCode, zhAliases);
+  COUNTRY_ZH_BY_CODE.set(country.countryCode, firstZhAlias);
+}
 
 function buildCityLocations(seeds: readonly CitySeed[]): LocationOption[] {
   return seeds.map(([name, countryCode, lat, lng, aliases]): LocationOption => {
@@ -1548,6 +1577,31 @@ function scoreEntry(entry: SearchEntry, query: string): number {
   return best;
 }
 
+function localizedChineseName(option: LocationOption, normalizedQuery: string): string {
+  const zhAliases = (option.aliases ?? []).filter(isChineseText);
+  const exactAlias = zhAliases.find((alias) => normalizeSearchText(alias) === normalizedQuery);
+  return exactAlias ?? zhAliases[0] ?? option.name;
+}
+
+function localizedChineseCountry(
+  option: LocationOption,
+  normalizedQuery: string,
+  preferTraditional: boolean,
+): string {
+  const zhAliases = COUNTRY_ZH_ALIASES_BY_CODE.get(option.countryCode);
+  if (zhAliases === undefined) return option.country;
+
+  const exactAlias = zhAliases.find((alias) => normalizeSearchText(alias) === normalizedQuery);
+  if (exactAlias !== undefined) return exactAlias;
+
+  if (preferTraditional) {
+    const traditionalAlias = zhAliases.find(hasTraditionalChinese);
+    if (traditionalAlias !== undefined) return traditionalAlias;
+  }
+
+  return COUNTRY_ZH_BY_CODE.get(option.countryCode) ?? option.country;
+}
+
 /**
  * Accent-insensitive, case-insensitive location search.
  * Ranks exact/prefix matches on city and country names above substring,
@@ -1574,7 +1628,17 @@ export function searchLocations(query: string, limit = 8): LocationOption[] {
     return a.entry.index - b.entry.index;
   });
 
-  return scored.slice(0, safeLimit).map(({ entry }) => entry.location);
+  const matches = scored.slice(0, safeLimit).map(({ entry }) => entry.location);
+  if (!isChineseText(query)) return matches;
+
+  const preferTraditional = hasTraditionalChinese(normalizedQuery);
+  return matches.map((option): LocationOption => {
+    const zhName = localizedChineseName(option, normalizedQuery);
+    const zhCountry = option.isCity
+      ? localizedChineseCountry(option, normalizedQuery, preferTraditional)
+      : zhName;
+    return { ...option, name: zhName, country: zhCountry };
+  });
 }
 
 function makeStop(locationId: string, time?: { month?: number; year?: number }): TripStop {
