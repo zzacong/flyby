@@ -14,6 +14,7 @@ import {
   haversineDistanceKm,
   latLngToVec3,
   peakAltitudeForLeg,
+  SHORT_LEG_CAMERA_DISTANCE,
   slerpLatLng,
   STOP_CAMERA_DISTANCE,
 } from "./timeline";
@@ -28,8 +29,10 @@ export interface ProjectedPoint {
 
 const DEG2RAD = Math.PI / 180;
 const CAMERA_FOV_DEG = 74;
-const CAMERA_NEAR = 0.05;
+const CAMERA_NEAR = 0.01;
 const CAMERA_FAR = 300;
+const EARTH_SPHERE_WIDTH_SEGMENTS = 256;
+const EARTH_SPHERE_HEIGHT_SEGMENTS = 128;
 
 const HIGHLIGHT_RADIUS = 1.0018;
 const ATMOSPHERE_RADIUS = 1.032;
@@ -42,21 +45,21 @@ const PIN_CORE_RADIUS = 1.01;
 const VEHICLE_ICON_APPARENT_SCALE = 0.075;
 const VEHICLE_DEPTH_FLOOR = 0.06;
 const VEHICLE_ICON_ANCHOR_OFFSET = 0.34;
-const VEHICLE_ICON_MIN_SCALE = 0.004;
+const VEHICLE_ICON_MIN_SCALE = 0.0022;
 const VEHICLE_ICON_MAX_SCALE = 0.16;
-const PLANE_MIN_SCALE = 0.004;
+const PLANE_MIN_SCALE = 0.0016;
 
 const ARC_BASE_LIFT = 0.0015;
 const ARC_CORE_RADIUS = 0.0022;
 const ARC_GLOW_RADIUS = 0.0048;
 const ARC_HALO_RADIUS = 0.0098;
-const ARC_TUBE_SCALE_MIN = 0.2;
+const ARC_TUBE_SCALE_MIN = 0.06;
 const ARC_TUBE_SCALE_EPSILON = 1e-4;
 const ARC_SAMPLES = 80;
 const ARC_TUBULAR_SEGMENTS = 140;
 const ARC_LENGTH_SAMPLES = 160;
 
-const PIN_DEPTH_SCALE_MIN = 0.15;
+const PIN_DEPTH_SCALE_MIN = 0.04;
 const STOP_DEPTH = STOP_CAMERA_DISTANCE - 1;
 
 // World-length per unit of camera distance, tuned for ~73px at 1080×1920.
@@ -71,8 +74,8 @@ const HIGHLIGHT_LINE_WIDTH = 2.2;
 const HIGHLIGHT_GLOW_WIDTH_MULTIPLIER = 2.6;
 
 const TEXTURE_URLS = {
-  day: "/textures/earth-day.jpg",
-  night: "/textures/earth-night.jpg",
+  day: "/textures/earth-day.webp",
+  night: "/textures/earth-night.webp",
   topology: "/textures/earth-topology.png",
 } as const;
 
@@ -219,6 +222,214 @@ function getCountryFeature(isoNumeric: string): CountryFeature | undefined {
   getCountryFeatures();
   const key = normalizeIsoNumeric(isoNumeric);
   return key && countryLookup ? countryLookup.get(key) : undefined;
+}
+
+// ── Close-up vector map detail (10m Natural Earth land + borders) ───────────
+
+const LOCAL_DETAIL_CANVAS_SIZE = 3072;
+const LOCAL_DETAIL_SPAN_DEG = 12;
+const LOCAL_DETAIL_HALF_SPAN_DEG = LOCAL_DETAIL_SPAN_DEG / 2;
+// The 12° vector tile only covers the viewport until the camera pulls back
+// past ~1.15 Earth radii, so it fades out while the wide-range map sharpening
+// and highlight fade continue smoothly over the whole zoom range.
+const LOCAL_DETAIL_FADE_START = SHORT_LEG_CAMERA_DISTANCE + 0.05;
+const LOCAL_DETAIL_FADE_END = SHORT_LEG_CAMERA_DISTANCE + 0.11;
+
+interface DetailRing {
+  points: number[][];
+  minLng: number;
+  minLat: number;
+  maxLng: number;
+  maxLat: number;
+}
+
+interface DetailPolygon {
+  rings: DetailRing[];
+  minLng: number;
+  minLat: number;
+  maxLng: number;
+  maxLat: number;
+}
+
+let localDetailPolygons: DetailPolygon[] | null = null;
+let localDetailPromise: Promise<void> | null = null;
+
+function toDetailPolygons(collection: CountryFeatureCollection): DetailPolygon[] {
+  const polygons: DetailPolygon[] = [];
+  for (const country of collection.features) {
+    const geometry = country.geometry;
+    if (!geometry) continue;
+    const polygonCoordinates =
+      geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+    for (const polygonCoordinatesRings of polygonCoordinates) {
+      const rings: DetailRing[] = [];
+      let minLng = Infinity;
+      let minLat = Infinity;
+      let maxLng = -Infinity;
+      let maxLat = -Infinity;
+      for (const ringPoints of polygonCoordinatesRings) {
+        if (!Array.isArray(ringPoints) || ringPoints.length < 3) continue;
+        let rMinLng = Infinity;
+        let rMinLat = Infinity;
+        let rMaxLng = -Infinity;
+        let rMaxLat = -Infinity;
+        const points: number[][] = [];
+        for (const point of ringPoints) {
+          const lng = point[0];
+          const lat = point[1];
+          if (
+            lng === undefined ||
+            lat === undefined ||
+            !Number.isFinite(lng) ||
+            !Number.isFinite(lat)
+          ) {
+            continue;
+          }
+          points.push([lng, lat]);
+          if (lng < rMinLng) rMinLng = lng;
+          if (lng > rMaxLng) rMaxLng = lng;
+          if (lat < rMinLat) rMinLat = lat;
+          if (lat > rMaxLat) rMaxLat = lat;
+        }
+        if (points.length < 3) continue;
+        rings.push({ points, minLng: rMinLng, minLat: rMinLat, maxLng: rMaxLng, maxLat: rMaxLat });
+        if (rMinLng < minLng) minLng = rMinLng;
+        if (rMaxLng > maxLng) maxLng = rMaxLng;
+        if (rMinLat < minLat) minLat = rMinLat;
+        if (rMaxLat > maxLat) maxLat = rMaxLat;
+      }
+      if (rings.length === 0) continue;
+      polygons.push({ rings, minLng, minLat, maxLng, maxLat });
+    }
+  }
+  return polygons;
+}
+
+function loadLocalDetailPolygons(): Promise<void> {
+  if (!localDetailPromise) {
+    localDetailPromise = import("world-atlas/countries-10m.json")
+      .then((module) => {
+        const topology = module.default as unknown as TopologyArgument;
+        const countries = feature(
+          topology,
+          topology.objects.countries as TopologyObjectArgument,
+        ) as unknown as CountryFeatureCollection;
+        localDetailPolygons = toDetailPolygons(countries);
+      })
+      .catch((error: unknown) => {
+        console.warn("Flyby: close-up vector map detail unavailable.", error);
+        localDetailPolygons = [];
+      });
+  }
+  return localDetailPromise;
+}
+
+function getLocalDetailPolygons(): DetailPolygon[] | null {
+  return localDetailPolygons;
+}
+
+function traceDetailRing(
+  ctx: CanvasRenderingContext2D,
+  ring: DetailRing,
+  minLng: number,
+  maxLat: number,
+  size: number,
+  spanLng: number,
+  spanLat: number,
+  centerLng: number,
+): void {
+  let previousLng = centerLng;
+  let started = false;
+  for (const point of ring.points) {
+    const rawLng = point[0];
+    const lat = point[1];
+    if (rawLng === undefined || lat === undefined) continue;
+    let lng = rawLng;
+    if (!started) {
+      lng = centerLng + ((((rawLng - centerLng + 180) % 360) + 360) % 360) - 180;
+    } else {
+      while (lng - previousLng > 180) lng -= 360;
+      while (lng - previousLng < -180) lng += 360;
+    }
+    previousLng = lng;
+    const x = ((lng - minLng) / spanLng) * size;
+    const y = ((maxLat - lat) / spanLat) * size;
+    if (!started) {
+      ctx.moveTo(x, y);
+      started = true;
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  if (started) ctx.closePath();
+}
+
+function drawLocalDetailCanvas(
+  canvas: HTMLCanvasElement,
+  centerLng: number,
+  centerLat: number,
+): boolean {
+  const size = canvas.width;
+  const minLng = centerLng - LOCAL_DETAIL_HALF_SPAN_DEG;
+  const minLat = centerLat - LOCAL_DETAIL_HALF_SPAN_DEG;
+  const maxLat = centerLat + LOCAL_DETAIL_HALF_SPAN_DEG;
+  if (minLng < -180 || minLng + LOCAL_DETAIL_SPAN_DEG > 180) return false;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  const polygons = getLocalDetailPolygons();
+  if (!polygons) return false;
+
+  const margin = 0.25;
+  const visible = polygons.filter(
+    (polygon) =>
+      polygon.maxLng >= minLng - margin &&
+      polygon.minLng <= minLng + LOCAL_DETAIL_SPAN_DEG + margin &&
+      polygon.maxLat >= minLat - margin &&
+      polygon.minLat <= maxLat + margin,
+  );
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = "rgb(255, 0, 0)";
+  ctx.beginPath();
+  for (const polygon of visible) {
+    for (const ring of polygon.rings) {
+      traceDetailRing(
+        ctx,
+        ring,
+        minLng,
+        maxLat,
+        size,
+        LOCAL_DETAIL_SPAN_DEG,
+        LOCAL_DETAIL_SPAN_DEG,
+        centerLng,
+      );
+    }
+  }
+  ctx.fill("evenodd");
+
+  // Add borders in the green channel so land coverage (red) stays intact.
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = "rgb(0, 255, 0)";
+  ctx.lineWidth = Math.max(1.4, size / 1100);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const polygon of visible) {
+    for (const ring of polygon.rings) {
+      traceDetailRing(
+        ctx,
+        ring,
+        minLng,
+        maxLat,
+        size,
+        LOCAL_DETAIL_SPAN_DEG,
+        LOCAL_DETAIL_SPAN_DEG,
+        centerLng,
+      );
+    }
+  }
+  ctx.stroke();
+  ctx.globalCompositeOperation = "source-over";
+  return true;
 }
 
 // ── Theme palette ───────────────────────────────────────────────────────────
@@ -704,8 +915,52 @@ float earthOceanMask(vec3 color) {
 }
 `;
 
+// Seamless object-space micro-detail that fades in at close zoom, where the
+// global equirectangular map is magnified far beyond its native texel size.
+const EARTH_DETAIL_GLSL = /* glsl */ `
+float earthHash(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+float earthNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float n000 = earthHash(i);
+  float n100 = earthHash(i + vec3(1.0, 0.0, 0.0));
+  float n010 = earthHash(i + vec3(0.0, 1.0, 0.0));
+  float n110 = earthHash(i + vec3(1.0, 1.0, 0.0));
+  float n001 = earthHash(i + vec3(0.0, 0.0, 1.0));
+  float n101 = earthHash(i + vec3(1.0, 0.0, 1.0));
+  float n011 = earthHash(i + vec3(0.0, 1.0, 1.0));
+  float n111 = earthHash(i + vec3(1.0, 1.0, 1.0));
+  float nx00 = mix(n000, n100, f.x);
+  float nx10 = mix(n010, n110, f.x);
+  float nx01 = mix(n001, n101, f.x);
+  float nx11 = mix(n011, n111, f.x);
+  float nxy0 = mix(nx00, nx10, f.y);
+  float nxy1 = mix(nx01, nx11, f.y);
+  return mix(nxy0, nxy1, f.z);
+}
+
+float earthDetailNoise(vec3 dir) {
+  float detail = earthNoise(dir * 900.0) * 0.42;
+  detail += earthNoise(dir * 2300.0 + 17.0) * 0.30;
+  detail += earthNoise(dir * 5600.0 + 43.0) * 0.20;
+  detail += earthNoise(dir * 12500.0 + 71.0) * 0.08;
+  return detail;
+}
+`;
+
 const DAY_EARTH_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uDayMap;
+uniform sampler2D uLocalMap;
+uniform vec4 uLocalBounds;
+uniform float uDetailAmount;
+uniform float uLocalAmount;
+uniform vec2 uDetailTexel;
 uniform vec3 uSunColor;
 uniform float uSunIntensity;
 uniform vec3 uAmbientColor;
@@ -723,24 +978,62 @@ varying vec3 vWorldNormal;
 varying vec3 vWorldPosition;
 
 ${EARTH_OCEAN_MASK_GLSL}
+${EARTH_DETAIL_GLSL}
 
 void main() {
   vec3 day = texture2D(uDayMap, vUv).rgb;
+  float detailAmount = clamp(uDetailAmount, 0.0, 1.0);
+  float localAmount = clamp(uLocalAmount, 0.0, 1.0);
+  if (detailAmount > 0.001) {
+    vec2 texel = uDetailTexel * 1.4;
+    vec3 blur = texture2D(uDayMap, vUv + vec2(texel.x, 0.0)).rgb;
+    blur += texture2D(uDayMap, vUv - vec2(texel.x, 0.0)).rgb;
+    blur += texture2D(uDayMap, vUv + vec2(0.0, texel.y)).rgb;
+    blur += texture2D(uDayMap, vUv - vec2(0.0, texel.y)).rgb;
+    day = max(day + (day - blur * 0.25) * (1.15 * detailAmount), 0.0);
+  }
   float luma = max(dot(day, LUMA_WEIGHTS), 1e-4);
   float ocean = earthOceanMask(day);
+  float grain = 0.0;
+  float localBorder = 0.0;
+  if (detailAmount > 0.001) {
+    vec3 surfaceDir = normalize(vWorldPosition);
+    grain = earthDetailNoise(surfaceDir) - 0.5;
+    if (localAmount > 0.001 && uLocalBounds.z > 0.0) {
+      float lat = degrees(asin(clamp(surfaceDir.y, -1.0, 1.0)));
+      float lng = mod(degrees(atan(surfaceDir.z, -surfaceDir.x)) - 180.0 + 540.0, 360.0) - 180.0;
+      vec2 localUv = vec2(
+        (lng - uLocalBounds.x) / uLocalBounds.z,
+        (lat - uLocalBounds.y) / uLocalBounds.w
+      );
+      if (all(greaterThanEqual(localUv, vec2(0.0))) && all(lessThanEqual(localUv, vec2(1.0)))) {
+        vec3 local = texture2D(uLocalMap, localUv).rgb;
+        float edge = smoothstep(
+          0.0,
+          0.03,
+          min(min(localUv.x, 1.0 - localUv.x), min(localUv.y, 1.0 - localUv.y))
+        );
+        float localWeight = localAmount * edge;
+        ocean = mix(ocean, 1.0 - max(local.r, local.g), localWeight);
+        localBorder = local.g * localWeight;
+      }
+    }
+  }
 
   // Land: lift saturation and exposure so continents read sunlit and verdant.
   vec3 land = mix(vec3(luma), day, 1.32) * 1.55;
   land = mix(land, vec3(1.1), smoothstep(0.55, 0.9, luma) * 0.35);
+  land *= 1.0 + grain * (0.85 * detailAmount);
   land = clamp(land, 0.0, 1.2);
 
   // Ocean: rebuild the near-black Blue Marble water as vivid sapphire, using
   // the texture's own bathymetry to vary deep basins and shallow ridges.
   float bathymetry = pow(smoothstep(0.0012, 0.055, luma), 0.65);
   vec3 sea = mix(uOceanDeep, uOceanShallow, bathymetry);
-  sea *= 0.9 + 0.18 * smoothstep(0.001, 0.03, luma);
+  sea *= (0.9 + 0.18 * smoothstep(0.001, 0.03, luma)) * (1.0 + grain * (0.3 * detailAmount));
 
   vec3 albedo = mix(land, sea, ocean);
+  albedo = mix(albedo, vec3(1.0, 0.94, 0.8), localBorder * 0.3);
 
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPosition);
@@ -764,6 +1057,11 @@ void main() {
 const NIGHT_EARTH_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uNightMap;
 uniform sampler2D uLandMask;
+uniform sampler2D uLocalMap;
+uniform vec4 uLocalBounds;
+uniform float uDetailAmount;
+uniform float uLocalAmount;
+uniform vec2 uDetailTexel;
 uniform vec3 uSunDirection;
 uniform vec3 uOceanDeep;
 uniform vec3 uOceanShallow;
@@ -779,24 +1077,55 @@ varying vec3 vWorldNormal;
 varying vec3 vWorldPosition;
 
 ${EARTH_OCEAN_MASK_GLSL}
+${EARTH_DETAIL_GLSL}
 
 void main() {
   vec3 night = texture2D(uNightMap, vUv).rgb;
+  float detailAmount = clamp(uDetailAmount, 0.0, 1.0);
+  float localAmount = clamp(uLocalAmount, 0.0, 1.0);
   float nightLuma = max(dot(night, LUMA_WEIGHTS), 1e-4);
+  float grain = 0.0;
+  float localBorder = 0.0;
   // Black Marble's unlit land is as blue as its water, so classify using the
   // country-polygon land mask while keeping bathymetry from the texture.
-  float landMask = texture2D(uLandMask, vUv).r;
+  float rawLandMask = texture2D(uLandMask, vUv).r;
+  float crispLandMask = smoothstep(0.35, 0.65, rawLandMask);
+  float landMask = mix(rawLandMask, crispLandMask, detailAmount);
   float ocean = 1.0 - landMask;
+  if (detailAmount > 0.001) {
+    vec3 surfaceDir = normalize(vWorldPosition);
+    grain = earthDetailNoise(surfaceDir) - 0.5;
+    if (localAmount > 0.001 && uLocalBounds.z > 0.0) {
+      float lat = degrees(asin(clamp(surfaceDir.y, -1.0, 1.0)));
+      float lng = mod(degrees(atan(surfaceDir.z, -surfaceDir.x)) - 180.0 + 540.0, 360.0) - 180.0;
+      vec2 localUv = vec2(
+        (lng - uLocalBounds.x) / uLocalBounds.z,
+        (lat - uLocalBounds.y) / uLocalBounds.w
+      );
+      if (all(greaterThanEqual(localUv, vec2(0.0))) && all(lessThanEqual(localUv, vec2(1.0)))) {
+        vec3 local = texture2D(uLocalMap, localUv).rgb;
+        float edge = smoothstep(
+          0.0,
+          0.03,
+          min(min(localUv.x, 1.0 - localUv.x), min(localUv.y, 1.0 - localUv.y))
+        );
+        float localWeight = localAmount * edge;
+        ocean = mix(ocean, 1.0 - max(local.r, local.g), localWeight);
+        localBorder = local.g * localWeight;
+      }
+    }
+  }
 
   // Deep midnight navy-teal oceans with bathymetry streaks from the night map.
   float bathymetry = pow(smoothstep(0.0012, 0.055, nightLuma), 0.65);
   vec3 sea = mix(uOceanDeep, uOceanShallow, bathymetry);
-  sea *= 0.9 + 0.2 * smoothstep(0.001, 0.03, nightLuma);
+  sea *= (0.9 + 0.2 * smoothstep(0.001, 0.03, nightLuma)) * (1.0 + grain * (0.1 * detailAmount));
 
   // Unvisited continents stay a touch lighter than the midnight ocean.
   float terrain = smoothstep(0.0, 0.09, nightLuma);
   vec3 land = mix(uLandLow, uLandHigh, terrain);
   land += (night - vec3(nightLuma)) * 0.18;
+  land *= 1.0 + grain * (0.14 * detailAmount);
 
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPosition);
@@ -806,12 +1135,18 @@ void main() {
   float directional = 0.72 + 0.36 * clamp(dot(N, L) * 0.78 + 0.36, 0.0, 1.0);
 
   vec3 base = mix(land, sea, ocean);
+  base = mix(base, vec3(0.45, 0.58, 0.82), localBorder * 0.26);
   vec3 color = base * volume * directional;
 
   // City lights: Black Marble is blue-tinted everywhere, so isolate warm
   // neutral/bright pixels (red and green outrunning blue) and boost to gold.
   float citySignal = max(0.0, night.r - night.b * 0.45 + (night.g - night.b) * 0.25);
   float cityIntensity = pow(clamp(citySignal * 20.0, 0.0, 1.0), 1.15);
+  // Close-ups magnify dense metro clusters; keep only their bright cores so
+  // the map reads as city lights instead of a washed-out white landmass.
+  float closeCityIntensity =
+    smoothstep(0.55, 0.85, citySignal) * smoothstep(0.08, 0.28, nightLuma) * 0.45;
+  cityIntensity = mix(cityIntensity, closeCityIntensity, detailAmount);
   vec3 cityLight = mix(uCityColor, uCityCore, pow(cityIntensity, 2.0));
   color += cityLight * cityIntensity * (0.7 + 0.3 * volume) * (0.78 + 0.22 * directional);
 
@@ -906,6 +1241,11 @@ interface IncomingHighlightUniforms {
 interface DayEarthUniforms {
   [uniform: string]: THREE.IUniform;
   uDayMap: THREE.IUniform<THREE.Texture | null>;
+  uLocalMap: THREE.IUniform<THREE.Texture>;
+  uLocalBounds: THREE.IUniform<THREE.Vector4>;
+  uDetailAmount: THREE.IUniform<number>;
+  uLocalAmount: THREE.IUniform<number>;
+  uDetailTexel: THREE.IUniform<THREE.Vector2>;
   uSunColor: THREE.IUniform<THREE.Color>;
   uSunIntensity: THREE.IUniform<number>;
   uAmbientColor: THREE.IUniform<THREE.Color>;
@@ -923,6 +1263,11 @@ interface NightEarthUniforms {
   [uniform: string]: THREE.IUniform;
   uNightMap: THREE.IUniform<THREE.Texture | null>;
   uLandMask: THREE.IUniform<THREE.Texture>;
+  uLocalMap: THREE.IUniform<THREE.Texture>;
+  uLocalBounds: THREE.IUniform<THREE.Vector4>;
+  uDetailAmount: THREE.IUniform<number>;
+  uLocalAmount: THREE.IUniform<number>;
+  uDetailTexel: THREE.IUniform<THREE.Vector2>;
   uSunDirection: THREE.IUniform<THREE.Vector3>;
   uOceanDeep: THREE.IUniform<THREE.Color>;
   uOceanShallow: THREE.IUniform<THREE.Color>;
@@ -1307,6 +1652,13 @@ export class GlobeRenderer {
   private readonly orientVecB = new THREE.Vector3();
   private readonly orientVecC = new THREE.Vector3();
 
+  private readonly localDetailCanvas: HTMLCanvasElement;
+  private readonly localDetailTexture: THREE.CanvasTexture;
+  private readonly localDetailBounds = new THREE.Vector4(0, 0, 0, 0);
+  private localDetailCenterLat = Number.NaN;
+  private localDetailCenterLng = Number.NaN;
+  private localDetailReady = false;
+
   constructor(options: {
     canvas?: HTMLCanvasElement;
     width: number;
@@ -1360,11 +1712,28 @@ export class GlobeRenderer {
         ? Math.floor(capabilityMaxTextureSize)
         : 4096;
 
+    this.localDetailCanvas = document.createElement("canvas");
+    this.localDetailCanvas.width = LOCAL_DETAIL_CANVAS_SIZE;
+    this.localDetailCanvas.height = LOCAL_DETAIL_CANVAS_SIZE;
+    this.localDetailTexture = this.trackTexture(new THREE.CanvasTexture(this.localDetailCanvas));
+    this.localDetailTexture.colorSpace = THREE.NoColorSpace;
+    this.localDetailTexture.minFilter = THREE.LinearFilter;
+    this.localDetailTexture.magFilter = THREE.LinearFilter;
+    this.localDetailTexture.generateMipmaps = false;
+    this.localDetailTexture.anisotropy = maxAnisotropy;
+
     // Earth: one shared sphere, day + night materials toggled by theme.
-    const earthGeometry = this.trackGeometry(new THREE.SphereGeometry(1, 96, 64));
+    const earthGeometry = this.trackGeometry(
+      new THREE.SphereGeometry(1, EARTH_SPHERE_WIDTH_SEGMENTS, EARTH_SPHERE_HEIGHT_SEGMENTS),
+    );
 
     const dayUniforms: DayEarthUniforms = {
       uDayMap: { value: null },
+      uLocalMap: { value: this.localDetailTexture },
+      uLocalBounds: { value: this.localDetailBounds },
+      uDetailAmount: { value: 0 },
+      uLocalAmount: { value: 0 },
+      uDetailTexel: { value: new THREE.Vector2(1 / 16000, 1 / 8000) },
       uSunColor: { value: new THREE.Color(0xfff6e8) },
       uSunIntensity: { value: 2.6 },
       uAmbientColor: { value: new THREE.Color(0xdbeafe) },
@@ -1392,6 +1761,11 @@ export class GlobeRenderer {
     const nightUniforms: NightEarthUniforms = {
       uNightMap: { value: null },
       uLandMask: { value: this.trackTexture(createLandMaskTexture()) },
+      uLocalMap: { value: this.localDetailTexture },
+      uLocalBounds: { value: this.localDetailBounds },
+      uDetailAmount: { value: 0 },
+      uLocalAmount: { value: 0 },
+      uDetailTexel: { value: new THREE.Vector2(1 / 16000, 1 / 8000) },
       uSunDirection: { value: this.sunDirection },
       uOceanDeep: { value: new THREE.Color(0x061629) },
       uOceanShallow: { value: new THREE.Color(0x0a213b) },
@@ -1435,7 +1809,13 @@ export class GlobeRenderer {
       }),
     );
     this.highlightMesh = new THREE.Mesh(
-      this.trackGeometry(new THREE.SphereGeometry(HIGHLIGHT_RADIUS, 96, 64)),
+      this.trackGeometry(
+        new THREE.SphereGeometry(
+          HIGHLIGHT_RADIUS,
+          EARTH_SPHERE_WIDTH_SEGMENTS,
+          EARTH_SPHERE_HEIGHT_SEGMENTS,
+        ),
+      ),
       highlightMaterial,
     );
     this.highlightMesh.renderOrder = 1;
@@ -1468,7 +1848,13 @@ export class GlobeRenderer {
       }),
     );
     this.incomingHighlightMesh = new THREE.Mesh(
-      this.trackGeometry(new THREE.SphereGeometry(HIGHLIGHT_RADIUS + 0.0003, 96, 64)),
+      this.trackGeometry(
+        new THREE.SphereGeometry(
+          HIGHLIGHT_RADIUS + 0.0003,
+          EARTH_SPHERE_WIDTH_SEGMENTS,
+          EARTH_SPHERE_HEIGHT_SEGMENTS,
+        ),
+      ),
       incomingHighlightMaterial,
     );
     this.incomingHighlightMesh.renderOrder = 1;
@@ -1776,7 +2162,11 @@ export class GlobeRenderer {
     if (this.disposed) return Promise.resolve();
     const theme = initialTheme ?? this.currentTheme ?? "daylight";
     if (theme !== this.currentTheme) this.applyTheme(theme);
-    return Promise.all([this.ensureTopologyTexture(), this.requestEarthTexture(theme)]).then(() => {
+    return Promise.all([
+      this.ensureTopologyTexture(),
+      this.requestEarthTexture(theme),
+      loadLocalDetailPolygons(),
+    ]).then(() => {
       this.releasePreloadedExcept(theme);
     });
   }
@@ -1819,6 +2209,7 @@ export class GlobeRenderer {
     );
     this.rebuildStops(stops);
     this.updateCamera(frame);
+    this.updateEarthDetail(frame);
     this.updateSky(frame);
     this.updateLegs(frame);
     this.updatePins(frame, stops);
@@ -1901,6 +2292,7 @@ export class GlobeRenderer {
     return Promise.all([
       this.ensureTopologyTexture(),
       this.requestEarthTexture(this.currentTheme ?? "daylight"),
+      loadLocalDetailPolygons(),
     ]).then(() => undefined);
   }
 
@@ -2037,6 +2429,15 @@ export class GlobeRenderer {
     this.activeEarthTheme = theme;
     this.dayUniforms.uDayMap.value = texture;
     this.nightUniforms.uNightMap.value = texture;
+    const image = texture.image as
+      | { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
+      | undefined;
+    const width = image?.naturalWidth ?? image?.width ?? 0;
+    const height = image?.naturalHeight ?? image?.height ?? 0;
+    if (width > 0 && height > 0) {
+      this.dayUniforms.uDetailTexel.value.set(1 / width, 1 / height);
+      this.nightUniforms.uDetailTexel.value.set(1 / width, 1 / height);
+    }
     if (previous && previous !== texture) previous.dispose();
     this.syncEarthMeshVisibility();
     this.refreshAfterTextureChange();
@@ -2422,8 +2823,75 @@ export class GlobeRenderer {
     }
   }
 
+  private updateEarthDetail(frame: TimelineFrameState): void {
+    const distance = Math.max(1.02, frame.cameraDistance);
+    const detail = 1 - smoothstep(SHORT_LEG_CAMERA_DISTANCE, STOP_CAMERA_DISTANCE, distance);
+    const localAmount = 1 - smoothstep(LOCAL_DETAIL_FADE_START, LOCAL_DETAIL_FADE_END, distance);
+    this.updateLocalDetailTile(frame.cameraLat, frame.cameraLng, distance, localAmount);
+    this.dayUniforms.uDetailAmount.value = detail;
+    this.nightUniforms.uDetailAmount.value = detail;
+    this.dayUniforms.uLocalAmount.value = localAmount;
+    this.nightUniforms.uLocalAmount.value = localAmount;
+    // The country-highlight canvas is a coarse global overlay; hide it during
+    // close-ups so the high-resolution satellite map stays crisp and legible.
+    this.highlightMesh.material.opacity = 1 - detail;
+    this.highlightMesh.visible = detail < 0.999;
+  }
+
+  private updateLocalDetailTile(
+    cameraLat: number,
+    cameraLng: number,
+    cameraDistance: number,
+    localAmount: number,
+  ): void {
+    if (localAmount <= 0.02) return;
+    if (!Number.isFinite(cameraLat) || !Number.isFinite(cameraLng)) return;
+    if (Math.abs(cameraLat) > 76) {
+      this.localDetailBounds.set(0, 0, 0, 0);
+      this.localDetailReady = false;
+      return;
+    }
+    const centerLng = ((((cameraLng + 180) % 360) + 360) % 360) - 180;
+    if (
+      centerLng - LOCAL_DETAIL_HALF_SPAN_DEG < -180 ||
+      centerLng + LOCAL_DETAIL_HALF_SPAN_DEG > 180
+    ) {
+      this.localDetailBounds.set(0, 0, 0, 0);
+      this.localDetailReady = false;
+      return;
+    }
+    const lngDelta = Math.abs(((centerLng - this.localDetailCenterLng + 540) % 360) - 180);
+    const latDelta = Math.abs(cameraLat - this.localDetailCenterLat);
+    const zoomFactor = Math.max(1, (cameraDistance - 1) / (SHORT_LEG_CAMERA_DISTANCE - 1));
+    const halfViewLng = (0.971 * zoomFactor) / Math.max(0.25, Math.cos(cameraLat * DEG2RAD));
+    const halfViewLat = 1.726 * zoomFactor;
+    const recenterThreshold = clamp(
+      LOCAL_DETAIL_HALF_SPAN_DEG - Math.max(halfViewLng, halfViewLat) - 0.25,
+      0.15,
+      2.5,
+    );
+    if (this.localDetailReady && latDelta < recenterThreshold && lngDelta < recenterThreshold) {
+      return;
+    }
+    if (!drawLocalDetailCanvas(this.localDetailCanvas, centerLng, cameraLat)) {
+      this.localDetailBounds.set(0, 0, 0, 0);
+      this.localDetailReady = false;
+      return;
+    }
+    this.localDetailCenterLat = cameraLat;
+    this.localDetailCenterLng = centerLng;
+    this.localDetailReady = true;
+    this.localDetailTexture.needsUpdate = true;
+    this.localDetailBounds.set(
+      centerLng - LOCAL_DETAIL_HALF_SPAN_DEG,
+      cameraLat - LOCAL_DETAIL_HALF_SPAN_DEG,
+      LOCAL_DETAIL_SPAN_DEG,
+      LOCAL_DETAIL_SPAN_DEG,
+    );
+  }
+
   private updateCamera(frame: TimelineFrameState): void {
-    const distance = Math.max(1.08, frame.cameraDistance);
+    const distance = Math.max(1.02, frame.cameraDistance);
     const [x, y, z] = latLngToVec3(frame.cameraLat, frame.cameraLng, distance);
     this.camera.position.set(x, y, z);
 
@@ -2630,9 +3098,7 @@ export class GlobeRenderer {
   private updateLegs(frame: TimelineFrameState): void {
     // All arcs share one thickness driven by the current camera distance so
     // previous long-haul legs shrink with the active leg in close-up flight.
-    this.applyArcTubeScale(
-      frame.phase === "flight" ? arcTubeScaleForCameraDistance(frame.cameraDistance) : 1,
-    );
+    this.applyArcTubeScale(arcTubeScaleForCameraDistance(frame.cameraDistance));
 
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i];
@@ -2680,12 +3146,9 @@ export class GlobeRenderer {
         if (pinIndex !== undefined && pinIndex >= 0) visitedPins.add(pinIndex);
       }
     }
-    // Only flight can bring the camera inside the stop distance; keep pins
-    // visually constant there and leave stop/outro framing untouched.
-    const pinDepthComp =
-      frame.phase === "flight"
-        ? clamp((frame.cameraDistance - 1) / STOP_DEPTH, PIN_DEPTH_SCALE_MIN, 1)
-        : 1;
+    // Keep pins visually constant whenever the camera comes inside the stop
+    // distance, including held close-ups between consecutive short stops.
+    const pinDepthComp = clamp((frame.cameraDistance - 1) / STOP_DEPTH, PIN_DEPTH_SCALE_MIN, 1);
 
     for (let i = 0; i < this.pins.length; i++) {
       const pin = this.pins[i];
@@ -2730,7 +3193,7 @@ export class GlobeRenderer {
 
       const cycle = (((frame.pauseProgress * 2 + k * 0.5) % 1) + 1) % 1;
       const scale = 0.016 + cycle * 0.052;
-      mesh.scale.setScalar(scale);
+      mesh.scale.setScalar(scale * pinDepthComp);
       material.opacity = (1 - cycle) * (1 - cycle) * 0.62;
       mesh.visible = true;
     }

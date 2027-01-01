@@ -41,10 +41,15 @@ const FLIGHT_ZOOM_EXTRA = MAX_FLIGHT_CAMERA_DISTANCE - STOP_CAMERA_DISTANCE - FL
 const FLIGHT_ZOOM_REFERENCE_KM = 9000;
 
 // Short hops zoom in close enough to watch the vehicle travel between nearby stops.
-const SHORT_LEG_CAMERA_DISTANCE = 1.1;
+export const SHORT_LEG_CAMERA_DISTANCE = 1.04;
 const SHORT_LEG_ALTITUDE = 0.006;
 const CLOSE_LEG_REFERENCE_KM = 300;
 const CLOSE_LEG_BLEND_END_KM = 1200;
+// Close legs fit their endpoints inside ~65% of the 9:16 frame width at the
+// renderer's 74° vertical FOV, never zooming out past SHORT_LEG_CAMERA_DISTANCE.
+const CLOSE_LEG_FIT_FRACTION = 0.65;
+const CLOSE_LEG_VISIBLE_WIDTH_KM_PER_RADIUS =
+  2 * Math.tan(37 * DEG2RAD) * (9 / 16) * EARTH_RADIUS_KM;
 // Close legs reach peak zoom within this fraction of the leg from either end.
 const CLOSE_LEG_ZOOM_RAMP = 0.22;
 
@@ -236,8 +241,11 @@ export function peakCameraDistanceForLeg(distanceKm: number): number {
     MAX_FLIGHT_CAMERA_DISTANCE,
     STOP_CAMERA_DISTANCE + FLIGHT_ZOOM_BASE + FLIGHT_ZOOM_EXTRA * scaled,
   );
+  const fitDistance =
+    1 + distanceKm / (CLOSE_LEG_FIT_FRACTION * CLOSE_LEG_VISIBLE_WIDTH_KM_PER_RADIUS);
+  const closeDistance = Math.max(SHORT_LEG_CAMERA_DISTANCE, fitDistance);
   const blend = smoothstep(CLOSE_LEG_REFERENCE_KM, CLOSE_LEG_BLEND_END_KM, distanceKm);
-  return SHORT_LEG_CAMERA_DISTANCE + (standard - SHORT_LEG_CAMERA_DISTANCE) * blend;
+  return closeDistance + (standard - closeDistance) * blend;
 }
 
 export function peakAltitudeForLeg(distanceKm: number): number {
@@ -245,6 +253,25 @@ export function peakAltitudeForLeg(distanceKm: number): number {
   const standard = LEG_ALTITUDE_BASE + LEG_ALTITUDE_EXTRA * scaled;
   const blend = smoothstep(CLOSE_LEG_REFERENCE_KM, CLOSE_LEG_BLEND_END_KM, distanceKm);
   return SHORT_LEG_ALTITUDE + (standard - SHORT_LEG_ALTITUDE) * blend;
+}
+
+// Adjacent close hops hold the closer of their two camera distances through
+// the shared stop instead of bouncing back out to the standard stop framing.
+function stopHoldCameraDistance(timeline: TripTimeline, stopIndex: number): number | null {
+  if (stopIndex <= 0 || stopIndex >= timeline.legDistancesKm.length) return null;
+  const incoming = timeline.legDistancesKm[stopIndex - 1];
+  const outgoing = timeline.legDistancesKm[stopIndex];
+  if (incoming === undefined || outgoing === undefined) return null;
+  const incomingPeak = peakCameraDistanceForLeg(incoming);
+  const outgoingPeak = peakCameraDistanceForLeg(outgoing);
+  if (incomingPeak >= STOP_CAMERA_DISTANCE || outgoingPeak >= STOP_CAMERA_DISTANCE) {
+    return null;
+  }
+  return Math.min(incomingPeak, outgoingPeak);
+}
+
+function stopRestCameraDistance(timeline: TripTimeline, stopIndex: number): number {
+  return stopHoldCameraDistance(timeline, stopIndex) ?? STOP_CAMERA_DISTANCE;
 }
 
 interface OverviewSample {
@@ -543,6 +570,9 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     const isInitial = stopIndex === 0;
     const legIndex = isInitial ? -1 : stopIndex - 1;
     const incomingDistance = legIndex >= 0 ? (legDistancesKm[legIndex] ?? 0) : 0;
+    const restCameraDistance = stopRestCameraDistance(timeline, stopIndex);
+    const breatheDepth =
+      STOP_BREATHE_DEPTH * ((restCameraDistance - 1) / (STOP_CAMERA_DISTANCE - 1));
 
     let visitedIsoNumerics: string[];
     let incomingIsoNumeric: string | null = null;
@@ -574,7 +604,7 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       outroProgress: 0,
       cameraLat: stop.lat,
       cameraLng: normalizeLng(stop.lng),
-      cameraDistance: STOP_CAMERA_DISTANCE - Math.sin(Math.PI * u) ** 2 * STOP_BREATHE_DEPTH,
+      cameraDistance: restCameraDistance - Math.sin(Math.PI * u) ** 2 * breatheDepth,
       planePosition: { lat: stop.lat, lng: stop.lng, altitude: 0 },
       planeBearingRad: parkedBearingRad(stops, stopIndex, u),
       completedLegs: isInitial ? 0 : stopIndex,
@@ -600,12 +630,20 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     const cameraTravel = easeInOutCubic(u);
     const planePoint = slerpLatLng(from, to, travel);
     const cameraPoint = slerpLatLng(from, to, cameraTravel);
-    const zoomBump =
-      activeSegment.peakCameraDistance < STOP_CAMERA_DISTANCE
-        ? smoothstep(0, CLOSE_LEG_ZOOM_RAMP, u) * smoothstep(0, CLOSE_LEG_ZOOM_RAMP, 1 - u)
-        : Math.sin(Math.PI * u) ** 2;
-    const cameraDistance =
-      STOP_CAMERA_DISTANCE + (activeSegment.peakCameraDistance - STOP_CAMERA_DISTANCE) * zoomBump;
+    let cameraDistance: number;
+    if (activeSegment.peakCameraDistance < STOP_CAMERA_DISTANCE) {
+      const peak = activeSegment.peakCameraDistance;
+      const startDistance = stopRestCameraDistance(timeline, activeSegment.fromStopIndex);
+      const endDistance = stopRestCameraDistance(timeline, activeSegment.toStopIndex);
+      const zoomIn = smoothstep(0, CLOSE_LEG_ZOOM_RAMP, u);
+      const zoomOut = smoothstep(0, CLOSE_LEG_ZOOM_RAMP, 1 - u);
+      cameraDistance =
+        peak + (startDistance - peak) * (1 - zoomIn) + (endDistance - peak) * (1 - zoomOut);
+    } else {
+      const zoomBump = Math.sin(Math.PI * u) ** 2;
+      cameraDistance =
+        STOP_CAMERA_DISTANCE + (activeSegment.peakCameraDistance - STOP_CAMERA_DISTANCE) * zoomBump;
+    }
     const altitude = peakAltitudeForLeg(activeSegment.distanceKm) * Math.sin(Math.PI * travel);
 
     const alreadyVisited = collectVisited(stops, activeSegment.fromStopIndex);
