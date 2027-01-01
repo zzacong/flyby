@@ -195,6 +195,29 @@ function getCountryFeature(isoNumeric: string): CountryFeature | undefined {
 
 // ── Theme palette ───────────────────────────────────────────────────────────
 
+interface ArcColorSwatch {
+  core: number;
+  glow: number;
+  halo: number;
+}
+
+const LEG_ARC_PALETTE: readonly ArcColorSwatch[] = [
+  { core: 0xfff5d6, glow: 0xf59e0b, halo: 0xfbbf24 }, // Amber Gold
+  { core: 0xe0faff, glow: 0x06b6d4, halo: 0x38bdf8 }, // Sky Cyan
+  { core: 0xffe4ec, glow: 0xf43f5e, halo: 0xfb7185 }, // Coral Rose
+  { core: 0xdcfef2, glow: 0x10b981, halo: 0x34d399 }, // Emerald Mint
+  { core: 0xf3e8ff, glow: 0xa855f7, halo: 0xc084fc }, // Violet Orchid
+  { core: 0xffedd5, glow: 0xf97316, halo: 0xfb923c }, // Sunset Orange
+  { core: 0xe0e7ff, glow: 0x6366f1, halo: 0x818cf8 }, // Periwinkle Indigo
+  { core: 0xfce7f3, glow: 0xec4899, halo: 0xf472b6 }, // Fuchsia Pink
+];
+
+interface ArcMaterialSet {
+  core: THREE.MeshBasicMaterial;
+  glow: THREE.MeshBasicMaterial;
+  halo: THREE.MeshBasicMaterial;
+}
+
 interface ThemePalette {
   background: number;
   domeTop: number;
@@ -213,10 +236,7 @@ interface ThemePalette {
   sunIntensity: number;
   earthEmissive: number;
   earthEmissiveIntensity: number;
-  arcCore: number;
-  arcGlow: number;
   arcGlowOpacity: number;
-  arcHalo: number;
   arcHaloOpacity: number;
   pinCoreVisited: number;
   pinCoreActive: number;
@@ -253,10 +273,7 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     sunIntensity: 0.55,
     earthEmissive: 0x0b1a2e,
     earthEmissiveIntensity: 0.18,
-    arcCore: 0xfff3d1,
-    arcGlow: 0xf59e0b,
     arcGlowOpacity: 0.72,
-    arcHalo: 0xfbbf24,
     arcHaloOpacity: 0.24,
     pinCoreVisited: 0xf8b878,
     pinCoreActive: 0xfff7e6,
@@ -291,10 +308,7 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     sunIntensity: 2.6,
     earthEmissive: 0x0b1a2e,
     earthEmissiveIntensity: 0.18,
-    arcCore: 0xfff7e6,
-    arcGlow: 0xf59e0b,
     arcGlowOpacity: 0.76,
-    arcHalo: 0xfbbf24,
     arcHaloOpacity: 0.26,
     pinCoreVisited: 0xf59e0b,
     pinCoreActive: 0xfff7e6,
@@ -971,9 +985,7 @@ export class GlobeRenderer {
   // Flight arcs & pins
   private readonly legsRoot = new THREE.Group();
   private readonly pinsRoot = new THREE.Group();
-  private readonly arcCoreMaterial: THREE.MeshBasicMaterial;
-  private readonly arcGlowMaterial: THREE.MeshBasicMaterial;
-  private readonly arcHaloMaterial: THREE.MeshBasicMaterial;
+  private readonly arcMaterialSets: ArcMaterialSet[];
   private readonly pinGlowTexture: THREE.CanvasTexture;
   private readonly pinGlowVisitedMaterial: THREE.SpriteMaterial;
   private readonly pinGlowActiveMaterial: THREE.SpriteMaterial;
@@ -1262,30 +1274,32 @@ export class GlobeRenderer {
     this.sunLight = new THREE.DirectionalLight(0xffffff, 2);
     this.scene.add(this.ambientLight, this.sunLight, this.sunLight.target);
 
-    // Flight arcs.
-    this.arcCoreMaterial = this.trackMaterial(
-      new THREE.MeshBasicMaterial({ color: 0xfff3d1, toneMapped: false }),
-    );
-    this.arcGlowMaterial = this.trackMaterial(
-      new THREE.MeshBasicMaterial({
-        color: 0xf59e0b,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
-    this.arcHaloMaterial = this.trackMaterial(
-      new THREE.MeshBasicMaterial({
-        color: 0xfbbf24,
-        transparent: true,
-        opacity: 0.24,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
+    // Flight arcs: one pre-allocated material set per palette colour.
+    this.arcMaterialSets = LEG_ARC_PALETTE.map((swatch) => ({
+      core: this.trackMaterial(
+        new THREE.MeshBasicMaterial({ color: swatch.core, toneMapped: false }),
+      ),
+      glow: this.trackMaterial(
+        new THREE.MeshBasicMaterial({
+          color: swatch.glow,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      ),
+      halo: this.trackMaterial(
+        new THREE.MeshBasicMaterial({
+          color: swatch.halo,
+          transparent: true,
+          opacity: 0.24,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      ),
+    }));
     this.scene.add(this.legsRoot);
 
     // Stop pins + ripples.
@@ -2003,11 +2017,10 @@ export class GlobeRenderer {
     this.dayUniforms.uEmissiveIntensity.value = palette.earthEmissiveIntensity;
     this.dayUniforms.uAtmosphereInner.value.setHex(palette.atmosphereInner);
 
-    this.arcCoreMaterial.color.setHex(palette.arcCore);
-    this.arcGlowMaterial.color.setHex(palette.arcGlow);
-    this.arcGlowMaterial.opacity = palette.arcGlowOpacity;
-    this.arcHaloMaterial.color.setHex(palette.arcHalo);
-    this.arcHaloMaterial.opacity = palette.arcHaloOpacity;
+    for (const materials of this.arcMaterialSets) {
+      materials.glow.opacity = palette.arcGlowOpacity;
+      materials.halo.opacity = palette.arcHaloOpacity;
+    }
 
     this.pinGlowVisitedMaterial.color.setHex(palette.pinGlowVisited);
     this.pinGlowVisitedMaterial.opacity = palette.pinGlowVisitedOpacity;
@@ -2202,10 +2215,11 @@ export class GlobeRenderer {
         8,
         false,
       );
+      const arcMaterials = this.arcMaterialSets[i % this.arcMaterialSets.length]!;
       const group = new THREE.Group();
-      const coreMesh = new THREE.Mesh(coreGeometry, this.arcCoreMaterial);
-      const haloMesh = new THREE.Mesh(haloGeometry, this.arcHaloMaterial);
-      const glowMesh = new THREE.Mesh(glowGeometry, this.arcGlowMaterial);
+      const coreMesh = new THREE.Mesh(coreGeometry, arcMaterials.core);
+      const haloMesh = new THREE.Mesh(haloGeometry, arcMaterials.halo);
+      const glowMesh = new THREE.Mesh(glowGeometry, arcMaterials.glow);
       haloMesh.renderOrder = 5;
       glowMesh.renderOrder = 6;
       group.add(coreMesh, haloMesh, glowMesh);
