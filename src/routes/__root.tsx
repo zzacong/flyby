@@ -6,9 +6,11 @@ import type { ReactNode } from "react";
 import appCss from "@/index.css?url";
 
 const SITE_URL = "https://flyby.zzacong.com";
-const SITE_TITLE = "Flyby — 3D Travel Flight Wrapped Video Generator";
+const SITE_TITLE = "Flyby — Turn Trips Into Reel-Ready Flight Videos";
 const SITE_DESCRIPTION =
-  "Turn your travel history into a cinematic 3D globe flight recap. Flyby generates 9:16 vertical travel videos for Instagram Reels and Stories right in your browser — free, private, no sign-up, and exportable as an MP4.";
+  "Flyby is the free browser video maker that turns your travel route into a 9:16 Instagram Reel on a 3D globe. Add your stops, watch the flight, and export MP4 — no sign-up, no uploads.";
+const OG_IMAGE_ALT =
+  "Flyby — Your trips, Reel-ready. Turn your route into a 9:16 globe flight video for Instagram Reels.";
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -16,7 +18,7 @@ const structuredData = {
   name: "Flyby",
   url: SITE_URL,
   description:
-    "Free client-side 3D globe travel video generator that turns your itinerary into a 9:16 flight recap for Instagram Reels and Stories.",
+    "Free browser video maker that turns your travel route into a 9:16 Instagram Reel on a 3D globe — no account, no uploads.",
   applicationCategory: "MultimediaApplication",
   operatingSystem: "Web",
   browserRequirements: "Requires a WebGL-capable modern browser.",
@@ -27,10 +29,11 @@ const structuredData = {
     priceCurrency: "USD",
   },
   featureList: [
+    "Free browser video maker",
+    "Instagram Reel-ready 9:16 vertical videos",
     "3D globe flight animations",
-    "9:16 vertical video for Instagram Reels and Stories",
-    "Browser-based MP4 export with WebCodecs",
-    "No account and no server uploads",
+    "MP4 export with WebCodecs",
+    "No account and no uploads",
   ],
 };
 
@@ -41,29 +44,29 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
       { title: SITE_TITLE },
       { name: "description", content: SITE_DESCRIPTION },
-      { name: "theme-color", content: "#070d1a" },
+      { name: "theme-color", content: "#C9E9FF" },
       { property: "og:type", content: "website" },
       { property: "og:title", content: SITE_TITLE },
       { property: "og:description", content: SITE_DESCRIPTION },
       { property: "og:url", content: SITE_URL },
       { property: "og:image", content: `${SITE_URL}/og-image.png` },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: OG_IMAGE_ALT },
       { property: "og:site_name", content: "Flyby" },
+      { property: "og:locale", content: "en_US" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: SITE_TITLE },
       { name: "twitter:description", content: SITE_DESCRIPTION },
       { name: "twitter:image", content: `${SITE_URL}/og-image.png` },
+      { name: "twitter:image:alt", content: OG_IMAGE_ALT },
       { "script:ld+json": structuredData },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "canonical", href: SITE_URL },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
-      },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootDocument,
