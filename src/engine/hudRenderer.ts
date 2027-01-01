@@ -33,28 +33,6 @@ function applyTextShadow(ctx: CanvasRenderingContext2D, s: number): void {
   ctx.shadowOffsetY = 1.5 * s;
 }
 
-function drawWarmDot(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radius: number,
-  color: string,
-  glowColor: string,
-): void {
-  ctx.save();
-  ctx.shadowBlur = 0;
-  ctx.shadowColor = "transparent";
-  ctx.fillStyle = glowColor;
-  ctx.beginPath();
-  ctx.arc(x, y, radius * 1.9, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 function clamp(value: number, min: number, max: number): number {
   if (value < min) return min;
   if (value > max) return max;
@@ -127,10 +105,6 @@ function joinedLabel(flag: string, label: string): string {
   return cleanLabel || cleanFlag;
 }
 
-function padStopNumber(value: number): string {
-  return String(Math.max(0, value)).padStart(2, "0");
-}
-
 function pluralize(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
@@ -177,8 +151,6 @@ function drawBottomScrim(
 // ── Detail stack model ──────────────────────────────────────────────────────
 
 interface DetailStackModel {
-  eyebrowLeft: string;
-  eyebrowRight: string;
   flag: string;
   headline: string;
   countryLine: string;
@@ -193,16 +165,8 @@ interface DetailStackOptions {
   slideY: number;
 }
 
-function normalizedTitle(title: string, fallback: string): string {
-  const trimmed = title.trim();
-  return trimmed ? trimmed.toUpperCase() : fallback;
-}
-
 function buildStopModel(
   stop: TripStop,
-  title: string,
-  stopNumber: number,
-  totalStops: number,
   completedLegs: number,
   distanceKm: number,
 ): DetailStackModel {
@@ -214,13 +178,12 @@ function buildStopModel(
   const countryLine = isCityStop ? country : "";
 
   return {
-    eyebrowLeft: `${padStopNumber(stopNumber)} / ${padStopNumber(totalStops)}`,
-    eyebrowRight: normalizedTitle(title, "TRIP"),
     flag: stop.flag.trim(),
     headline,
     countryLine,
     dateLabel: formatStopTime(stop),
-    statsText: `${pluralize(completedLegs, "flight", "flights")} · ${formatDistanceKm(distanceKm)} km`,
+    statsText:
+      `${pluralize(completedLegs, "flight", "flights")} · ${formatDistanceKm(distanceKm)} km`.toUpperCase(),
   };
 }
 
@@ -315,125 +278,132 @@ function drawHeadline(
   ctx.restore();
 }
 
-function drawCountryLine(
+const META_FLAG_SCALE = 1.22;
+const META_FLAG_GAP = 0.45;
+const META_SEP_PAD = 0.32;
+const META_DATE_TRACKING = 0.02;
+
+function metaLineTotalWidth(
+  ctx: CanvasRenderingContext2D,
+  model: DetailStackModel,
+  fontSize: number,
+  flagSize: number,
+  gap: number,
+): number {
+  const flag = model.flag.trim();
+  const country = model.countryLine.trim();
+  const date = model.dateLabel.trim();
+
+  ctx.save();
+  let total = 0;
+  if (flag) {
+    ctx.font = fontString(400, flagSize, EMOJI_FONT_STACK);
+    setLetterSpacing(ctx, "0px");
+    total += ctx.measureText(flag).width;
+    if (country || date) total += gap;
+  }
+  if (country) {
+    ctx.font = fontString(500, fontSize);
+    setLetterSpacing(ctx, "0px");
+    total += ctx.measureText(country).width;
+  }
+  if (date) {
+    if (country) {
+      const sepPad = fontSize * META_SEP_PAD;
+      ctx.font = fontString(500, fontSize);
+      setLetterSpacing(ctx, "0px");
+      total += sepPad * 2 + ctx.measureText("·").width;
+    }
+    ctx.font = fontString(500, fontSize);
+    setLetterSpacing(ctx, `${(fontSize * META_DATE_TRACKING).toFixed(2)}px`);
+    total += ctx.measureText(date).width;
+  }
+  ctx.restore();
+  return total;
+}
+
+function drawMetaLine(
   ctx: CanvasRenderingContext2D,
   s: number,
-  text: string,
+  model: DetailStackModel,
   x: number,
   centerY: number,
   fontSize: number,
+  flagSize: number,
+  gap: number,
   maxWidth: number,
 ): void {
-  ctx.save();
-  setLetterSpacing(ctx, "0px");
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.font = fontString(500, fontSize);
-  ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
-  applyTextShadow(ctx, s);
-  ctx.fillText(text, x, centerY, maxWidth);
-  ctx.restore();
-}
+  const flag = model.flag.trim();
+  const country = model.countryLine.trim();
+  const date = model.dateLabel.trim();
 
-function drawDateLabel(
-  ctx: CanvasRenderingContext2D,
-  s: number,
-  x: number,
-  top: number,
-  label: string,
-  height: number,
-  fontSize: number,
-): void {
-  ctx.save();
-  setLetterSpacing(ctx, `${(0.02 * fontSize).toFixed(2)}px`);
-  ctx.font = fontString(500, fontSize);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(203, 213, 225, 0.78)";
-  applyTextShadow(ctx, s);
-  ctx.fillText(label, x, top + height / 2 + 0.5 * s);
-  ctx.restore();
-}
-
-function drawStatsLine(
-  ctx: CanvasRenderingContext2D,
-  s: number,
-  width: number,
-  x: number,
-  top: number,
-  height: number,
-  fontSize: number,
-  text: string,
-): void {
-  const dotSize = 7 * s;
-  const dotGap = 10 * s;
-  const centerY = top + height / 2;
-  const dotCenterX = x + dotSize / 2;
-  const textX = x + dotSize + dotGap;
-  const textMaxWidth = Math.max(1, width - x - textX);
-
-  ctx.save();
-  setLetterSpacing(ctx, "0px");
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-
-  drawWarmDot(ctx, dotCenterX, centerY, dotSize / 2, "#F97316", "rgba(249, 115, 22, 0.25)");
-
-  ctx.font = fontString(500, fontSize);
-  ctx.fillStyle = "rgba(226, 232, 240, 0.84)";
-  applyTextShadow(ctx, s);
-  ctx.fillText(text, textX, centerY + 0.5 * s, textMaxWidth);
-  ctx.restore();
-}
-
-function drawEyebrow(
-  ctx: CanvasRenderingContext2D,
-  s: number,
-  leftText: string,
-  rightText: string,
-  x: number,
-  centerY: number,
-  fontSize: number,
-  rightLimit: number,
-): void {
   ctx.save();
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   applyTextShadow(ctx, s);
 
   let cursorX = x;
-  ctx.font = fontString(500, fontSize, MONO_FONT_STACK);
-  setLetterSpacing(ctx, `${(0.35 * s).toFixed(2)}px`);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-  const leftWidth = ctx.measureText(leftText).width;
-  ctx.fillText(leftText, cursorX, centerY + 0.5 * s);
-  cursorX += leftWidth;
-
-  const dotRadius = 3 * s;
-  const dotGap = 8 * s;
-  const dotCenterX = cursorX + dotGap + dotRadius;
-  drawWarmDot(ctx, dotCenterX, centerY, dotRadius, "#F59E0B", "rgba(245, 158, 11, 0.25)");
-  cursorX = dotCenterX + dotRadius + dotGap;
-
-  // Letter-spacing is wide, so budget one trailing tracking step of slack.
-  const tracking = 1.1 * s;
-  const available = Math.max(0, rightLimit - cursorX - tracking);
-  const right = rightText.trim();
-  if (right && available > 1) {
-    let size = fontSize;
-    ctx.save();
-    applyTextShadow(ctx, s);
-    ctx.font = fontString(500, size, MONO_FONT_STACK);
-    setLetterSpacing(ctx, `${tracking.toFixed(2)}px`);
-    const measured = ctx.measureText(right).width;
-    if (measured > available && measured > 0) {
-      size = Math.max(fontSize * 0.8, size * (available / measured));
-      ctx.font = fontString(500, size, MONO_FONT_STACK);
-    }
-    ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
-    ctx.fillText(right, cursorX, centerY + 0.5 * s, available);
-    ctx.restore();
+  if (flag) {
+    ctx.font = fontString(400, flagSize, EMOJI_FONT_STACK);
+    setLetterSpacing(ctx, "0px");
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(flag, cursorX, centerY + 0.5 * s);
+    cursorX += ctx.measureText(flag).width;
+    if (country || date) cursorX += gap;
   }
+  if (country) {
+    ctx.font = fontString(500, fontSize);
+    setLetterSpacing(ctx, "0px");
+    ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
+    ctx.fillText(country, cursorX, centerY + 0.5 * s);
+    cursorX += ctx.measureText(country).width;
+  }
+  if (date) {
+    if (country) {
+      const sepPad = fontSize * META_SEP_PAD;
+      cursorX += sepPad;
+      ctx.font = fontString(500, fontSize);
+      setLetterSpacing(ctx, "0px");
+      ctx.fillStyle = "rgba(203, 213, 225, 0.4)";
+      ctx.fillText("·", cursorX, centerY + 0.5 * s);
+      cursorX += ctx.measureText("·").width + sepPad;
+    }
+    ctx.font = fontString(500, fontSize);
+    setLetterSpacing(ctx, `${(fontSize * META_DATE_TRACKING).toFixed(2)}px`);
+    ctx.fillStyle = "rgba(203, 213, 225, 0.58)";
+    ctx.fillText(date, cursorX, centerY + 0.5 * s, Math.max(1, x + maxWidth - cursorX));
+  }
+  ctx.restore();
+}
+
+function drawStatsLine(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  x: number,
+  top: number,
+  height: number,
+  fontSize: number,
+  maxWidth: number,
+  text: string,
+): void {
+  const centerY = top + height / 2;
+  const hairlineWidth = 24 * s;
+  const hairlineHeight = Math.max(1, 1 * s);
+
+  ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "transparent";
+  ctx.shadowOffsetY = 0;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+  ctx.fillRect(x, top, hairlineWidth, hairlineHeight);
+
+  setLetterSpacing(ctx, `${(0.08 * fontSize).toFixed(2)}px`);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = fontString(500, fontSize, MONO_FONT_STACK);
+  ctx.fillStyle = "rgba(226, 232, 240, 0.64)";
+  applyTextShadow(ctx, s);
+  ctx.fillText(text, x, centerY + 0.5 * s, maxWidth);
   ctx.restore();
 }
 
@@ -444,26 +414,18 @@ interface DetailStackLayout {
   statsTop: number;
   fullDetailsTop: number;
   detailHeight: number;
-  dateHeight: number;
-  dateFontSize: number;
   headlineFontSize: number;
   headlineHeight: number;
-  countryFontSize: number;
-  countryHeight: number;
+  metaFontSize: number;
+  metaHeight: number;
   flagSize: number;
-  flagHeight: number;
-  eyebrowFontSize: number;
-  eyebrowHeight: number;
-  gapStats: number;
-  gapCityCountry: number;
-  gapHeadlineDate: number;
-  gapFlagHeadline: number;
-  gapEyebrow: number;
+  metaGap: number;
+  gapHeadlineMeta: number;
+  gapDetailsStats: number;
+  gapTop: number;
   maxContentWidth: number;
-  hasFlag: boolean;
-  hasDate: boolean;
   hasHeadline: boolean;
-  hasCountry: boolean;
+  hasMeta: boolean;
 }
 
 function measureDetailStack(
@@ -476,28 +438,21 @@ function measureDetailStack(
   const marginX = 24 * s;
   const bottomPad = 28 * s;
   const statsHeight = 38 * s;
-  const statsFontSize = 15.5 * s;
-  const dateHeight = 20 * s;
-  const dateFontSize = 15.5 * s;
+  const statsFontSize = 13 * s;
   const headlineBase = 40 * s;
   const headlineMin = 26 * s;
-  const countryBase = 20 * s;
-  const countryMin = 15 * s;
-  const flagSize = 38 * s;
-  const flagHeight = flagSize * 1.08;
-  const eyebrowFontSize = 13 * s;
-  const eyebrowHeight = 17 * s;
-  const gapStats = 10 * s;
-  const gapCityCountry = 5 * s;
-  const gapHeadlineDate = 5 * s;
-  const gapFlagHeadline = 4 * s;
-  const gapEyebrow = 10 * s;
+  const metaBase = 15.5 * s;
+  const metaMin = 11.5 * s;
+  const gapHeadlineMeta = 6 * s;
+  const gapDetailsStats = 22 * s;
+  const gapTop = 14 * s;
   const maxContentWidth = width - marginX * 2;
 
-  const hasFlag = model.flag.trim().length > 0;
-  const hasDate = model.dateLabel.trim().length > 0;
   const hasHeadline = model.headline.trim().length > 0;
-  const hasCountry = model.countryLine.trim().length > 0;
+  const hasMeta =
+    model.flag.trim().length > 0 ||
+    model.countryLine.trim().length > 0 ||
+    model.dateLabel.trim().length > 0;
 
   const headlineFontSize = fitFontSize(
     ctx,
@@ -508,19 +463,25 @@ function measureDetailStack(
     maxContentWidth,
   );
   const headlineHeight = Math.max(headlineFontSize * 1.16, 10 * s);
-  const countryFontSize = hasCountry
-    ? fitFontSize(ctx, model.countryLine, 500, countryBase, countryMin, maxContentWidth)
-    : countryBase;
-  const countryHeight = hasCountry ? Math.max(countryFontSize * 1.16, 10 * s) : 0;
+
+  let metaFontSize = metaBase;
+  let flagSize = metaFontSize * META_FLAG_SCALE;
+  let metaGap = metaFontSize * META_FLAG_GAP;
+  const naturalMetaWidth = metaLineTotalWidth(ctx, model, metaFontSize, flagSize, metaGap);
+  if (naturalMetaWidth > maxContentWidth && naturalMetaWidth > 0) {
+    const scale = Math.max(metaMin / metaBase, maxContentWidth / naturalMetaWidth);
+    metaFontSize = metaBase * scale;
+    flagSize = metaFontSize * META_FLAG_SCALE;
+    metaGap = metaFontSize * META_FLAG_GAP;
+  }
+  const metaHeight = hasMeta ? Math.max(metaFontSize * 1.3, 10 * s) : 0;
 
   const detailHeight =
-    (hasFlag ? flagHeight + gapFlagHeadline : 0) +
     (hasHeadline ? headlineHeight : 0) +
-    (hasCountry ? gapCityCountry + countryHeight : 0) +
-    (hasDate ? gapHeadlineDate + dateHeight : 0);
+    (hasMeta ? (hasHeadline ? gapHeadlineMeta : 0) + metaHeight : 0);
 
   const statsTop = height - bottomPad - statsHeight;
-  const fullDetailsTop = statsTop - gapStats - detailHeight;
+  const fullDetailsTop = statsTop - gapDetailsStats - detailHeight;
 
   return {
     marginX,
@@ -529,31 +490,23 @@ function measureDetailStack(
     statsTop,
     fullDetailsTop,
     detailHeight,
-    dateHeight,
-    dateFontSize,
     headlineFontSize,
     headlineHeight,
-    countryFontSize,
-    countryHeight,
+    metaFontSize,
+    metaHeight,
     flagSize,
-    flagHeight,
-    eyebrowFontSize,
-    eyebrowHeight,
-    gapStats,
-    gapCityCountry,
-    gapHeadlineDate,
-    gapFlagHeadline,
-    gapEyebrow,
+    metaGap,
+    gapHeadlineMeta,
+    gapDetailsStats,
+    gapTop,
     maxContentWidth,
-    hasFlag,
-    hasDate,
     hasHeadline,
-    hasCountry,
+    hasMeta,
   };
 }
 
 function detailStackTopLimit(layout: DetailStackLayout): number {
-  return layout.fullDetailsTop - layout.gapEyebrow - layout.eyebrowHeight - layout.gapEyebrow;
+  return layout.fullDetailsTop - layout.gapTop;
 }
 
 function drawDetailStack(
@@ -577,31 +530,20 @@ function drawDetailStack(
     statsTop,
     fullDetailsTop,
     detailHeight,
-    dateHeight,
-    dateFontSize,
     headlineFontSize,
     headlineHeight,
-    countryFontSize,
-    countryHeight,
+    metaFontSize,
+    metaHeight,
     flagSize,
-    flagHeight,
-    eyebrowFontSize,
-    eyebrowHeight,
-    gapStats,
-    gapCityCountry,
-    gapHeadlineDate,
-    gapFlagHeadline,
-    gapEyebrow,
+    metaGap,
+    gapHeadlineMeta,
+    gapDetailsStats,
     maxContentWidth,
-    hasFlag,
-    hasDate,
     hasHeadline,
-    hasCountry,
+    hasMeta,
   } = layout;
 
-  const detailShift = (1 - reveal) * (detailHeight + gapStats);
-  const currentDetailsTop = fullDetailsTop + detailShift;
-  const eyebrowBottom = currentDetailsTop - gapEyebrow;
+  const detailShift = (1 - reveal) * (detailHeight + gapDetailsStats);
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -609,7 +551,7 @@ function drawDetailStack(
 
   if (detailHeight > 0 && detailAlpha > 0.001) {
     ctx.save();
-    // Clip above the stats line so collapsed details slide out from behind it.
+    // Clip above the stats hairline so collapsed details slide out from behind it.
     ctx.beginPath();
     ctx.rect(0, -height, width, statsTop + height);
     ctx.clip();
@@ -617,73 +559,46 @@ function drawDetailStack(
     ctx.translate(0, detailShift);
 
     let cursorY = fullDetailsTop;
-    if (hasFlag) {
-      const flagCenterY = cursorY + flagHeight / 2;
-      ctx.save();
-      ctx.font = fontString(400, flagSize, EMOJI_FONT_STACK);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      applyTextShadow(ctx, s);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillText(model.flag.trim(), marginX, flagCenterY);
-      ctx.restore();
-      cursorY += flagHeight + gapFlagHeadline;
-    }
-
     if (hasHeadline) {
-      const headlineCenterY = cursorY + headlineHeight / 2;
       drawHeadline(
         ctx,
         s,
         model.headline,
         marginX,
-        headlineCenterY,
+        cursorY + headlineHeight / 2,
         headlineFontSize,
         maxContentWidth,
       );
       cursorY += headlineHeight;
     }
 
-    if (hasCountry) {
-      const countryTop = cursorY + gapCityCountry;
-      drawCountryLine(
+    if (hasMeta) {
+      const metaTop = cursorY + (hasHeadline ? gapHeadlineMeta : 0);
+      drawMetaLine(
         ctx,
         s,
-        model.countryLine,
+        model,
         marginX,
-        countryTop + countryHeight / 2,
-        countryFontSize,
+        metaTop + metaHeight / 2,
+        metaFontSize,
+        flagSize,
+        metaGap,
         maxContentWidth,
-      );
-      cursorY = countryTop + countryHeight;
-    }
-
-    if (hasDate) {
-      drawDateLabel(
-        ctx,
-        s,
-        marginX,
-        cursorY + gapHeadlineDate,
-        model.dateLabel.trim(),
-        dateHeight,
-        dateFontSize,
       );
     }
     ctx.restore();
   }
 
-  drawEyebrow(
+  drawStatsLine(
     ctx,
     s,
-    model.eyebrowLeft,
-    model.eyebrowRight,
     marginX,
-    eyebrowBottom - eyebrowHeight / 2,
-    eyebrowFontSize,
-    width - marginX,
+    statsTop,
+    statsHeight,
+    statsFontSize,
+    maxContentWidth,
+    model.statsText,
   );
-
-  drawStatsLine(ctx, s, width, marginX, statsTop, statsHeight, statsFontSize, model.statsText);
 
   ctx.restore();
 }
@@ -1235,7 +1150,6 @@ export function renderHudOverlay(
   ctx.clearRect(0, 0, width, height);
 
   const activeStop = frame.activeStopIndex >= 0 ? stops[frame.activeStopIndex] : undefined;
-  const totalStops = Math.max(1, stops.length);
 
   drawTopScrim(ctx, width, height, theme);
 
@@ -1247,14 +1161,7 @@ export function renderHudOverlay(
 
     drawBottomScrim(ctx, width, height, stopAlpha);
 
-    const model = buildStopModel(
-      activeStop,
-      title,
-      frame.activeStopIndex + 1,
-      totalStops,
-      frame.completedLegs,
-      frame.cumulativeDistanceKm,
-    );
+    const model = buildStopModel(activeStop, frame.completedLegs, frame.cumulativeDistanceKm);
     drawDetailStack(ctx, width, height, s, model, {
       alpha: stopAlpha,
       detailAlpha: stopAlpha,
@@ -1283,14 +1190,7 @@ export function renderHudOverlay(
 
     drawBottomScrim(ctx, width, height, baseAlpha);
 
-    const model = buildStopModel(
-      activeStop,
-      title,
-      frame.activeStopIndex + 1,
-      totalStops,
-      frame.completedLegs,
-      frame.cumulativeDistanceKm,
-    );
+    const model = buildStopModel(activeStop, frame.completedLegs, frame.cumulativeDistanceKm);
 
     if (baseAlpha > 0.001) {
       drawDetailStack(ctx, width, height, s, model, {
