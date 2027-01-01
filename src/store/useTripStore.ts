@@ -2,7 +2,14 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
 import { SAMPLE_STOPS } from "@/data/locations";
-import { clampSpeedScale, PACE_SPEED_PRESETS, paceForSpeedScale } from "@/types";
+import type { TripUrlState } from "@/store/tripUrl";
+import {
+  clampSpeedScale,
+  createStopId,
+  DEFAULT_TRIP_TITLE,
+  PACE_SPEED_PRESETS,
+  paceForSpeedScale,
+} from "@/types";
 import type {
   ExportFps,
   ExportResolution,
@@ -11,8 +18,6 @@ import type {
   ThemeMode,
   TripStop,
 } from "@/types";
-
-const DEFAULT_TITLE = "Flight Path";
 
 export interface TripStore {
   title: string;
@@ -35,6 +40,7 @@ export interface TripStore {
   setShowSafeZones: (show: boolean) => void;
   setExportResolution: (resolution: ExportResolution) => void;
   setExportFps: (fps: ExportFps) => void;
+  applyTripState: (trip: TripUrlState) => void;
   loadSample: () => void;
   clearStops: () => void;
 }
@@ -54,24 +60,14 @@ function getStorage(): StateStorage {
   }
 }
 
-let stopIdCounter = 0;
-
 function cloneSampleStops(): TripStop[] {
   return SAMPLE_STOPS.map((stop) => ({ ...stop }));
-}
-
-function createStopId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  stopIdCounter += 1;
-  return `stop-${Date.now().toString(36)}-${stopIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export const useTripStore = create<TripStore>()(
   persist(
     (set) => ({
-      title: DEFAULT_TITLE,
+      title: DEFAULT_TRIP_TITLE,
       stops: cloneSampleStops(),
       theme: "daylight",
       pace: "normal",
@@ -85,6 +81,7 @@ export const useTripStore = create<TripStore>()(
       addStop: (location) => {
         const stop: TripStop = {
           id: createStopId(),
+          locationId: location.id,
           name: location.name,
           country: location.country,
           countryCode: location.countryCode,
@@ -150,6 +147,7 @@ export const useTripStore = create<TripStore>()(
               stop.id === id
                 ? {
                     ...stop,
+                    locationId: location.id,
                     name: location.name,
                     country: location.country,
                     countryCode: location.countryCode,
@@ -175,9 +173,18 @@ export const useTripStore = create<TripStore>()(
       setExportResolution: (exportResolution) => set({ exportResolution }),
       setExportFps: (exportFps) => set({ exportFps }),
 
+      applyTripState: (trip) =>
+        set({
+          title: trip.title,
+          stops: trip.stops,
+          theme: trip.theme,
+          speedScale: trip.speedScale,
+          pace: paceForSpeedScale(trip.speedScale) ?? "normal",
+        }),
+
       loadSample: () =>
         set({
-          title: DEFAULT_TITLE,
+          title: DEFAULT_TRIP_TITLE,
           stops: cloneSampleStops(),
         }),
 

@@ -2155,6 +2155,38 @@ for (const location of LOCATIONS) {
   LOCATION_BY_ID.set(location.id, location);
 }
 
+function coordinateKey(lat: number, lng: number, isCity: boolean): string {
+  return `${isCity ? "city" : "country"}:${lat}:${lng}`;
+}
+
+const LOCATIONS_BY_COORDINATE = new Map<string, LocationOption[]>();
+for (const location of LOCATIONS) {
+  const key = coordinateKey(location.lat, location.lng, location.isCity);
+  const bucket = LOCATIONS_BY_COORDINATE.get(key);
+  if (bucket) bucket.push(location);
+  else LOCATIONS_BY_COORDINATE.set(key, [location]);
+}
+
+export function getLocationById(id: string): LocationOption | undefined {
+  return LOCATION_BY_ID.get(id);
+}
+
+export function locationIdForStop(stop: TripStop): string | undefined {
+  if (stop.locationId !== undefined && LOCATION_BY_ID.has(stop.locationId)) {
+    return stop.locationId;
+  }
+  // Trips persisted before `locationId` existed still match by their coordinates.
+  const candidates = LOCATIONS_BY_COORDINATE.get(coordinateKey(stop.lat, stop.lng, stop.isCity));
+  if (!candidates) return undefined;
+  const match =
+    candidates.find(
+      (location) => location.name === stop.name && location.country === stop.country,
+    ) ??
+    candidates.find((location) => location.countryCode === stop.countryCode) ??
+    candidates[0];
+  return match?.id;
+}
+
 interface SearchEntry {
   location: LocationOption;
   index: number;
@@ -2340,6 +2372,7 @@ function makeStop(locationId: string, time?: { month?: number; year?: number }):
   if (!location) throw new Error(`Unknown location id "${locationId}" for sample stop`);
   return {
     id: location.id,
+    locationId: location.id,
     name: location.name,
     country: location.country,
     countryCode: location.countryCode,

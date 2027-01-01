@@ -58,8 +58,22 @@ export interface LocationOption {
   aliases?: string[];
 }
 
+export const DEFAULT_TRIP_TITLE = "Flight Path";
+
+let stopIdCounter = 0;
+
+export function createStopId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  stopIdCounter += 1;
+  return `stop-${Date.now().toString(36)}-${stopIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export interface TripStop {
   id: string;
+  /** Backing entry in the bundled location dataset; optional for trips stored before it existed. */
+  locationId?: string;
   name: string;
   country: string;
   countryCode: string;

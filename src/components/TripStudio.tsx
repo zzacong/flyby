@@ -5,9 +5,11 @@ import {
   ArrowLeftRight,
   ArrowUp,
   CalendarDays,
+  Check,
   Clapperboard,
   Download,
   GripVertical,
+  Link2,
   MapPin,
   Moon,
   Pencil,
@@ -18,7 +20,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { memo, useRef, type CSSProperties, type DragEvent } from "react";
+import { memo, useCallback, useRef, useState, type CSSProperties, type DragEvent } from "react";
 
 import { useTripStore } from "@/store/useTripStore";
 import {
@@ -84,6 +86,89 @@ const CHANGE_BUTTON =
 
 const ROW_FRAME =
   "relative flex h-11 items-center gap-1 rounded-[13px] border-2 border-ink bg-cream pr-1 pl-2 text-ink shadow-stamp-xs transition-[background-color,box-shadow] duration-150";
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to the legacy path when clipboard permission is denied.
+    }
+  }
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.readOnly = true;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    textarea.style.pointerEvents = "none";
+    document.body.append(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
+type CopyState = "idle" | "copied" | "error";
+
+function CopyLinkButton() {
+  const [state, setState] = useState<CopyState>("idle");
+  const timerRef = useRef<number | null>(null);
+
+  const cleanupRef = useCallback((node: HTMLButtonElement | null) => {
+    if (node !== null) return;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const handleCopy = async () => {
+    const copied = await copyTextToClipboard(window.location.href);
+    setState(copied ? "copied" : "error");
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setState("idle");
+    }, 2200);
+  };
+
+  const label = state === "copied" ? "Copied!" : state === "error" ? "Copy failed" : "Copy link";
+
+  return (
+    <button
+      ref={cleanupRef}
+      type="button"
+      onClick={() => {
+        void handleCopy();
+      }}
+      title={
+        state === "error"
+          ? "Couldn't copy — copy the URL from the address bar"
+          : "Copy a shareable link to this trip"
+      }
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 rounded-full border-2 border-ink px-3 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs transition-all hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-0 active:shadow-none",
+        state === "copied"
+          ? "bg-ink text-cream"
+          : state === "error"
+            ? "bg-coral text-white"
+            : "bg-sun text-ink hover:bg-sun-soft",
+      )}
+    >
+      {state === "copied" ? (
+        <Check className="size-3.25" strokeWidth={2.6} aria-hidden />
+      ) : (
+        <Link2 className="size-3.25" strokeWidth={2.4} aria-hidden />
+      )}
+      <span aria-live="polite">{label}</span>
+    </button>
+  );
+}
 
 function EmptyPreview({ onLoadSample }: { onLoadSample: () => void }) {
   return (
@@ -567,12 +652,13 @@ export function TripStudio({ model }: { model: StudioModel }) {
             role="status"
             aria-live="polite"
             title="Your trip is saved in this browser"
-            className="hidden items-center gap-1.5 rounded-full bg-white/55 px-3 py-1.5 text-ink/75 sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-full bg-white/55 px-3 py-1.5 text-ink/75 lg:inline-flex"
           >
             <span aria-hidden className="size-1.5 rounded-full bg-success" />
             Saved locally
           </span>
-          <span className="rounded-full border-2 border-ink bg-cream px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs">
+          <CopyLinkButton />
+          <span className="hidden rounded-full border-2 border-ink bg-cream px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs sm:inline-flex">
             9:16 / {exportFps} FPS
           </span>
         </div>

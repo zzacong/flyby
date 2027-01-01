@@ -4,6 +4,7 @@ import type { StudioModel } from "@/components/studio";
 import { TripStudio } from "@/components/TripStudio";
 import { buildTimeline } from "@/engine/timeline";
 import { downloadBlob, exportTripToMp4, type ExportProgress } from "@/engine/videoExporter";
+import { startTripUrlSync } from "@/store/tripUrlSync";
 import { useTripStore } from "@/store/useTripStore";
 
 import { EXPORT_RESOLUTIONS, type TripTimeline } from "./types";
@@ -61,7 +62,9 @@ export default function App() {
     if (!useTripStore.persist.hasHydrated()) {
       void useTripStore.persist.rehydrate();
     }
+    const stopUrlSync = startTripUrlSync();
     return () => {
+      stopUrlSync();
       abortRef.current?.abort();
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
