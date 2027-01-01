@@ -7,7 +7,13 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
-  plugins: [devtools(), nitro(), tailwindcss(), tanstackStart(), react()],
+  plugins: [
+    devtools(),
+    nitro(),
+    tailwindcss(),
+    tanstackStart({ prerender: { enabled: true } }),
+    react(),
+  ],
   server: {
     allowedHosts: ['.ts.net'],
   },
