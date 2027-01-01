@@ -11,7 +11,7 @@ Add your ordered list of countries and cities (with optional month/year labels),
 - **Dynamic Camera & Flight Choreography**: Zooms in closely on each stop pause (displaying the city pill, leg distance, country flag, and optional month/year), zooms out to orbital altitude while tracking a 3D airliner along a progressively drawn great-circle trail, and pulls back for an outro summary.
 - **Dynamic Video Duration**: Video length automatically scales to your route length and selected pace (**Snappy**, **Normal**, or **Cinematic**).
 - **Offline Location Autocomplete**: Bundled index of 211 countries and 1,008 major world cities—instant search with zero geocoding API keys.
-- **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` H.264 `.mp4` encoding via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
+- **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` or `1440×2560` H.264 `.mp4` encoding at 30 or 60 fps via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
 - **Local Persistence**: Trip title, stops, look, and pace auto-save to `localStorage` (`flyby-trip-v1`).
 
 ## Getting Started
@@ -39,7 +39,7 @@ Flyby is a client-side React + TypeScript + Three.js app built around a **determ
 
 1. **Timeline Engine (`src/engine/timeline.ts`)** — Pure functions (`buildTimeline`, `evaluateTimeline`) compute great-circle paths, dynamic segment durations, camera zoom-in/zoom-out poses, and airplane transforms for any timestamp `t`.
 2. **3D Globe & 2D HUD (`src/engine/globeRenderer.ts`, `src/engine/hudRenderer.ts`)** — Three.js renders the Earth, visited-country highlight texture, progressive flight tubes, and 3D airliner; a proportional 2D Canvas layer composites crisp titles, stop pills, flags, and outro stats on top.
-3. **Offline MP4 Exporter (`src/engine/videoExporter.ts`)** — Steps the exact same renderer frame-by-frame at `1080×1920` (30fps) so exported videos never drop frames, regardless of device speed.
+3. **Offline MP4 Exporter (`src/engine/videoExporter.ts`)** — Steps the exact same renderer frame-by-frame at `1080×1920` or `1440×2560`, at a selectable 30 or 60 fps (default 30 fps), so exported videos never drop frames, regardless of device speed.
 4. **Studio UI (`src/components/*`, `src/store/useTripStore.ts`)** — Editorial two-column workspace backed by Zustand with `localStorage` persistence.
 
 ## Browser Support

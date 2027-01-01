@@ -15,4 +15,4 @@ Domain vocabulary used across Flyby's engine, store, and UI.
 - **Highlight layer**: The concentric transparent sphere (`CanvasTexture`) in `GlobeRenderer` that paints visited country polygons from `world-atlas` 50m TopoJSON.
 - **ISO numeric (`isoNumeric`)**: Zero-padded 3-digit ISO 3166-1 numeric code (e.g. `"392"` for Japan) linking a `LocationOption`/`TripStop` to its `world-atlas` polygon.
 - **Safe zone**: Preview-only dashed guides marking Instagram Reels top (14%), bottom (24%), and right-side (16%) UI chrome. Never baked into exported video.
-- **Deterministic export**: Offline frame-by-frame encoding (`1080×1920`, 30fps) via WebCodecs + `mp4-muxer` that steps `t` explicitly rather than recording in real time.
+- **Deterministic export**: Offline frame-by-frame encoding (`1080×1920` or `1440×2560`, 30 or 60 fps) via WebCodecs + `mp4-muxer` that steps `t` explicitly rather than recording in real time.
