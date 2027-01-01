@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import appCss from "@/index.css?url";
 
+const SITE_URL = "https://flyby.zzacong.com";
 const SITE_TITLE = "Flyby — 3D Travel Flight Wrapped Video Generator";
 const SITE_DESCRIPTION =
   "Turn your travel history into a cinematic 3D globe flight recap. Flyby generates 9:16 vertical travel videos for Instagram Reels and Stories right in your browser — free, private, no sign-up, and exportable as an MP4.";
@@ -13,6 +14,7 @@ const structuredData = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   name: "Flyby",
+  url: SITE_URL,
   description:
     "Free client-side 3D globe travel video generator that turns your itinerary into a 9:16 flight recap for Instagram Reels and Stories.",
   applicationCategory: "MultimediaApplication",
@@ -43,16 +45,18 @@ export const Route = createRootRoute({
       { property: "og:type", content: "website" },
       { property: "og:title", content: SITE_TITLE },
       { property: "og:description", content: SITE_DESCRIPTION },
-      { property: "og:image", content: "/og-image.png" },
+      { property: "og:url", content: SITE_URL },
+      { property: "og:image", content: `${SITE_URL}/og-image.png` },
       { property: "og:site_name", content: "Flyby" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: SITE_TITLE },
       { name: "twitter:description", content: SITE_DESCRIPTION },
-      { name: "twitter:image", content: "/og-image.png" },
+      { name: "twitter:image", content: `${SITE_URL}/og-image.png` },
       { "script:ld+json": structuredData },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      { rel: "canonical", href: SITE_URL },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },

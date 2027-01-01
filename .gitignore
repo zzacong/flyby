@@ -10,6 +10,7 @@ dist-ssr
 .cloudflare
 .dev.vars*
 .output
+.vercel
 .vinxi
 __unconfig*
 todos.json
