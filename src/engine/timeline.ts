@@ -46,6 +46,8 @@ const FLIGHT_ZOOM_BASE = 0.14;
 const FLIGHT_ZOOM_EXTRA = MAX_FLIGHT_CAMERA_DISTANCE - STOP_CAMERA_DISTANCE - FLIGHT_ZOOM_BASE;
 const FLIGHT_ZOOM_REFERENCE_KM = 9000;
 
+const STOP_PUSH_IN = 0.01;
+
 const LEG_ALTITUDE_BASE = 0.04;
 const LEG_ALTITUDE_EXTRA = 0.11;
 const LEG_ALTITUDE_REFERENCE_KM = 12_000;
@@ -528,7 +530,7 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       outroProgress: 0,
       cameraLat: stop.lat,
       cameraLng: normalizeLng(stop.lng),
-      cameraDistance: STOP_CAMERA_DISTANCE - Math.sin(Math.PI * u) ** 2 * 0.014,
+      cameraDistance: STOP_CAMERA_DISTANCE - (1 - easeOutCubic(u)) * STOP_PUSH_IN,
       planePosition: { lat: stop.lat, lng: stop.lng, altitude: 0 },
       planeBearingRad: parkedBearingRad(stops, stopIndex),
       completedLegs: isInitial ? 0 : stopIndex,
