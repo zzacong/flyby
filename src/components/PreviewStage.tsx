@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { MapPin, Scan, Sparkles } from "lucide-react";
 import {
   memo,
@@ -273,9 +274,10 @@ function PreviewStageComponent({
             disabled={total <= 0}
             aria-label={playing ? "Pause reel preview" : "Play reel preview"}
             aria-pressed={playing}
-            className={`grid size-[38px] shrink-0 place-items-center rounded-full text-white transition-all active:scale-95 disabled:cursor-default disabled:bg-[#CBD5E1] disabled:active:scale-100 ${
-              playing ? "bg-cobalt hover:bg-cobalt-dark" : "bg-ink hover:bg-cobalt"
-            }`}
+            className={cn(
+              "grid size-[38px] shrink-0 place-items-center rounded-full text-white transition-all active:scale-95 disabled:cursor-default disabled:bg-[#CBD5E1] disabled:active:scale-100",
+              playing ? "bg-cobalt hover:bg-cobalt-dark" : "bg-ink hover:bg-cobalt",
+            )}
           >
             {playing ? (
               <svg
@@ -346,11 +348,12 @@ function PreviewStageComponent({
                     className="group/dot grid h-[18px] w-4 shrink-0 place-items-center rounded-[5px]"
                   >
                     <span
-                      className={`block h-[7px] rounded-full transition-all duration-200 ${
+                      className={cn(
+                        "block h-[7px] rounded-full transition-all duration-200",
                         isCurrent
                           ? "w-[18px] bg-cobalt"
-                          : "w-[7px] bg-[#8494A8] group-hover/dot:bg-muted"
-                      }`}
+                          : "w-[7px] bg-[#8494A8] group-hover/dot:bg-muted",
+                      )}
                     />
                   </button>
                 );
@@ -369,11 +372,12 @@ function PreviewStageComponent({
             aria-pressed={showSafeZones}
             title="Preview Instagram Reels safe zones (never baked into export)"
             onClick={() => setShowSafeZones(!showSafeZones)}
-            className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full pr-3 pl-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={cn(
+              "inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full pr-3 pl-2.5 text-xs font-semibold whitespace-nowrap transition-colors",
               showSafeZones
                 ? "bg-[#EAF1FF] text-cobalt-dark"
-                : "text-muted hover:bg-[#F1F5F9] hover:text-ink"
-            }`}
+                : "text-muted hover:bg-[#F1F5F9] hover:text-ink",
+            )}
           >
             <Scan className="block size-[14px]" strokeWidth={2} aria-hidden />
             Safe zone

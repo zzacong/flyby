@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { SVGProps } from "react";
 
 export function FlybyMark(props: SVGProps<SVGSVGElement>) {
@@ -27,9 +28,9 @@ export function FlybyLogo({ className, markClassName }: FlybyLogoProps) {
     <span
       aria-label="Flyby"
       role="img"
-      className={`inline-flex items-center gap-2 select-none ${className ?? ""}`}
+      className={cn("inline-flex items-center gap-2 select-none", className)}
     >
-      <FlybyMark className={`size-8 shrink-0 ${markClassName ?? ""}`} />
+      <FlybyMark className={cn("size-8 shrink-0", markClassName)} />
       <span className="text-[21px] leading-none font-extrabold tracking-[-0.048em] whitespace-nowrap text-ink">
         Flyby<span className="text-[#F59E0B]">.</span>
       </span>

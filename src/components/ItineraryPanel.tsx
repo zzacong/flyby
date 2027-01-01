@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ArrowLeftRight, CalendarDays, Download, GripVertical, Pencil, Trash2 } from "lucide-react";
 import {
   memo,
@@ -54,7 +55,7 @@ const SEGMENT_ACTIVE_CLASS =
 const SEGMENT_IDLE_CLASS = "text-[#566579] hover:text-ink";
 
 function segmentClass(pressed: boolean): string {
-  return `${SEGMENT_BUTTON_CLASS} ${pressed ? SEGMENT_ACTIVE_CLASS : SEGMENT_IDLE_CLASS}`;
+  return cn(SEGMENT_BUTTON_CLASS, pressed ? SEGMENT_ACTIVE_CLASS : SEGMENT_IDLE_CLASS);
 }
 
 interface StopRowProps {
@@ -158,20 +159,21 @@ function StopRow({
     );
   }
 
-  const rowClass = [
+  const rowClass = cn(
     "group relative flex min-h-[62px] items-center gap-0.5 border-b border-line transition-[background-color,opacity] duration-150",
     isDragging ? "bg-paper-2 opacity-35" : "hover:bg-[#FAFBFD]",
-    isActive && !isDragging
-      ? "bg-[linear-gradient(90deg,rgba(37,99,235,0.065)_0%,rgba(37,99,235,0.018)_55%,rgba(37,99,235,0)_100%)]"
-      : "",
-    isNew ? "row-enter" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+    isActive &&
+      !isDragging &&
+      "bg-[linear-gradient(90deg,rgba(37,99,235,0.065)_0%,rgba(37,99,235,0.018)_55%,rgba(37,99,235,0)_100%)]",
+    isNew && "row-enter",
+  );
 
-  const actionsClass = isActive
-    ? "flex shrink-0 items-center pr-1 opacity-100"
-    : "flex shrink-0 items-center pr-1 opacity-0 transition-all duration-150 group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 max-lg:translate-x-0 max-lg:opacity-100";
+  const actionsClass = cn(
+    "flex shrink-0 items-center pr-1",
+    isActive
+      ? "opacity-100"
+      : "opacity-0 transition-all duration-150 group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 max-lg:translate-x-0 max-lg:opacity-100",
+  );
 
   return (
     <li
@@ -213,9 +215,10 @@ function StopRow({
         className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2.5 pr-2 pl-3 text-left"
       >
         <span
-          className={`w-[17px] shrink-0 text-[11px] font-bold tracking-[0.02em] tabular-nums transition-colors ${
-            isActive ? "text-cobalt" : "text-[#7B8CA2]"
-          }`}
+          className={cn(
+            "w-[17px] shrink-0 text-[11px] font-bold tracking-[0.02em] tabular-nums transition-colors",
+            isActive ? "text-cobalt" : "text-[#7B8CA2]",
+          )}
         >
           {index + 1}
         </span>
@@ -250,15 +253,17 @@ function StopRow({
               ? `Month for ${stop.name}: ${timeLabel}. Edit month`
               : `Add month for ${stop.name}`
           }
-          className={
+          className={cn(
+            "inline-flex h-7 items-center gap-1.5 rounded-full text-xs whitespace-nowrap transition-colors",
             hasTime
-              ? `inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
+              ? cn(
+                  "px-2.5 font-semibold tabular-nums",
                   isActive
                     ? "bg-white text-ink shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_1px_2px_rgba(15,23,42,0.05)]"
-                    : "bg-[#F1F4F8] text-[#475569] hover:bg-[#E6ECF3] hover:text-ink"
-                }`
-              : "inline-flex h-7 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap text-muted transition-colors hover:bg-[#F1F6FF] hover:text-cobalt"
-          }
+                    : "bg-[#F1F4F8] text-[#475569] hover:bg-[#E6ECF3] hover:text-ink",
+                )
+              : "px-2 font-medium text-muted hover:bg-[#F1F6FF] hover:text-cobalt",
+          )}
         >
           <CalendarDays className="size-3 shrink-0 opacity-80" strokeWidth={1.9} aria-hidden />
           {hasTime ? timeLabel : "Add month"}
@@ -691,11 +696,12 @@ function ItineraryPanelComponent({
                     ? `Playback speed ${speedScale.toFixed(1)} times`
                     : `Playback speed ${speedScale.toFixed(1)} times. Reset to 1.0 times`
                 }
-                className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular-nums transition-colors ${
+                className={cn(
+                  "rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none font-semibold tabular-nums transition-colors",
                   speedScale === 1
                     ? "cursor-default text-muted"
-                    : "bg-[#F1F6FF] text-cobalt hover:bg-[#E4EEFF]"
-                }`}
+                    : "bg-[#F1F6FF] text-cobalt hover:bg-[#E4EEFF]",
+                )}
               >
                 {speedScale.toFixed(1)}×
               </button>

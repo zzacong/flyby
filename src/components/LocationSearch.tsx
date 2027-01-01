@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
@@ -134,15 +135,17 @@ export function LocationSearch({
   return (
     <div ref={handleWrapperRef} className="relative">
       <div
-        className={`group/add flex items-center pr-1.5 transition-colors focus-within:bg-[#FAFBFD] ${
-          compact ? "min-h-[46px] gap-2 pl-2.5" : "min-h-[60px] gap-3 border-b border-line pl-3"
-        }`}
+        className={cn(
+          "group/add flex items-center pr-1.5 transition-colors focus-within:bg-[#FAFBFD]",
+          compact ? "min-h-[46px] gap-2 pl-2.5" : "min-h-[60px] gap-3 border-b border-line pl-3",
+        )}
       >
         <span
           aria-hidden
-          className={`grid shrink-0 place-items-center rounded-full text-muted shadow-[inset_0_0_0_1.2px_#C7D1DE] transition-colors group-focus-within/add:bg-cobalt group-focus-within/add:text-white group-focus-within/add:shadow-[inset_0_0_0_1.2px_#2563EB] ${
-            compact ? "size-[22px]" : "size-[26px]"
-          }`}
+          className={cn(
+            "grid shrink-0 place-items-center rounded-full text-muted shadow-[inset_0_0_0_1.2px_#C7D1DE] transition-colors group-focus-within/add:bg-cobalt group-focus-within/add:text-white group-focus-within/add:shadow-[inset_0_0_0_1.2px_#2563EB]",
+            compact ? "size-[22px]" : "size-[26px]",
+          )}
         >
           <Plus className={compact ? "size-[11px]" : "size-[13px]"} strokeWidth={2.2} />
         </span>
@@ -165,9 +168,10 @@ export function LocationSearch({
           value={query}
           onChange={(event) => handleChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          className={`min-w-0 flex-1 border-0 bg-transparent p-0 font-medium text-ink outline-none placeholder:font-medium placeholder:text-[#7B8CA2] focus-visible:outline-none ${
-            compact ? "h-[44px] text-[13.5px]" : "h-[58px] text-sm"
-          }`}
+          className={cn(
+            "min-w-0 flex-1 border-0 bg-transparent p-0 font-medium text-ink outline-none placeholder:font-medium placeholder:text-[#7B8CA2] focus-visible:outline-none",
+            compact ? "h-[44px] text-[13.5px]" : "h-[58px] text-sm",
+          )}
         />
 
         <button
@@ -176,9 +180,10 @@ export function LocationSearch({
             if (highlightedLocation) selectLocation(highlightedLocation);
           }}
           disabled={!highlightedLocation}
-          className={`shrink-0 rounded-lg bg-cobalt font-bold tracking-[0.005em] text-white transition-all hover:bg-cobalt-dark active:scale-[0.97] disabled:cursor-default disabled:bg-[#EFF2F7] disabled:text-[#A9B5C5] disabled:active:scale-100 ${
-            compact ? "h-[28px] px-2.5 text-xs" : "h-[30px] px-3 text-[12.5px]"
-          }`}
+          className={cn(
+            "shrink-0 rounded-lg bg-cobalt font-bold tracking-[0.005em] text-white transition-all hover:bg-cobalt-dark active:scale-[0.97] disabled:cursor-default disabled:bg-[#EFF2F7] disabled:text-[#A9B5C5] disabled:active:scale-100",
+            compact ? "h-[28px] px-2.5 text-xs" : "h-[30px] px-3 text-[12.5px]",
+          )}
         >
           {onCancel ? "Replace" : "Add"}
         </button>
@@ -216,9 +221,10 @@ export function LocationSearch({
                     onMouseDown={(event) => event.preventDefault()}
                     onMouseEnter={() => setHighlighted(index)}
                     onClick={() => selectLocation(location)}
-                    className={`flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 transition-colors ${
-                      isActive ? "bg-[#F1F6FF]" : "bg-transparent"
-                    }`}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 transition-colors",
+                      isActive ? "bg-[#F1F6FF]" : "bg-transparent",
+                    )}
                   >
                     <span
                       aria-hidden
@@ -235,9 +241,10 @@ export function LocationSearch({
                       </span>
                     </span>
                     <span
-                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-[0.08em] uppercase ${
-                        isActive ? "bg-white text-cobalt-dark" : "bg-[#F1F4F8] text-[#7B8CA2]"
-                      }`}
+                      className={cn(
+                        "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-[0.08em] uppercase",
+                        isActive ? "bg-white text-cobalt-dark" : "bg-[#F1F4F8] text-[#7B8CA2]",
+                      )}
                     >
                       {location.isCity ? "City" : "Country"}
                     </span>

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { ItineraryPanel } from "@/components/ItineraryPanel";
@@ -162,9 +163,10 @@ export default function App() {
       <div
         role="status"
         aria-live="polite"
-        className={`pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[min(440px,calc(100vw-40px))] -translate-x-1/2 rounded-full bg-ink px-[18px] py-2.5 text-center text-[12.5px] leading-snug font-semibold text-white shadow-[0_18px_40px_-14px_rgba(15,23,42,0.55)] transition-all duration-300 ${
-          toast ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"
-        }`}
+        className={cn(
+          "pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[min(440px,calc(100vw-40px))] -translate-x-1/2 rounded-full bg-ink px-[18px] py-2.5 text-center text-[12.5px] leading-snug font-semibold text-white shadow-[0_18px_40px_-14px_rgba(15,23,42,0.55)] transition-all duration-300",
+          toast ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0",
+        )}
       >
         {toast ?? ""}
       </div>
