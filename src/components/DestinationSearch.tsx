@@ -180,11 +180,10 @@ export function useDestinationSearch({
 
 export type DestinationSearch = ReturnType<typeof useDestinationSearch>;
 
-const PANEL_CLASS =
-  "rounded-[20px] border-2 border-[#11234A] bg-[#FFFDF7] p-2 text-[#11234A] shadow-[5px_5px_0_#11234A]";
+const PANEL_CLASS = "rounded-[20px] border-2 border-ink bg-cream p-2 text-ink shadow-stamp-lg";
 
-const OPTION_ACTIVE_CLASS = "bg-[#FFD43B]";
-const OPTION_IDLE_CLASS = "hover:bg-[#FFD43B]/45";
+const OPTION_ACTIVE_CLASS = "bg-sun";
+const OPTION_IDLE_CLASS = "hover:bg-sun/45";
 
 interface DestinationResultsPortalProps {
   search: DestinationSearch;
@@ -212,7 +211,7 @@ export function DestinationResultsPortal({
     <div
       data-destination-panel={search.listboxId}
       style={style}
-      className={cn("fixed z-[96] overflow-hidden", PANEL_CLASS)}
+      className={cn("fixed z-96 overflow-hidden", PANEL_CLASS)}
     >
       {search.results.length > 0 ? (
         <ul
@@ -246,13 +245,13 @@ export function DestinationResultsPortal({
                   {location.flag}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bricolage text-[15px] font-bold tracking-[-0.025em]">
+                  <span className="block truncate font-bricolage text-[15px] font-bold tracking-tight">
                     {location.name}
                   </span>
                   <span
                     className={cn(
                       "mt-0.5 block truncate font-bricolage text-[11.5px] font-medium",
-                      isActive ? "text-[#11234A]/70" : "text-[#4C5D82]",
+                      isActive ? "text-ink/70" : "text-ink-muted",
                     )}
                   >
                     {location.isCity ? location.country : location.countryCode}
@@ -261,7 +260,7 @@ export function DestinationResultsPortal({
                 <span
                   className={cn(
                     "shrink-0 rounded-full px-1.5 py-0.5 font-bricolage text-[9.5px] font-extrabold tracking-[0.08em] uppercase",
-                    isActive ? "bg-[#FFFDF7] text-[#11234A]" : "bg-[#11234A] text-white",
+                    isActive ? "bg-cream text-ink" : "bg-ink text-white",
                   )}
                 >
                   {location.isCity ? "City" : "Country"}
@@ -271,7 +270,7 @@ export function DestinationResultsPortal({
           })}
         </ul>
       ) : (
-        <p className="px-3 py-3 font-bricolage text-xs font-medium text-[#4C5D82]" role="status">
+        <p className="px-3 py-3 font-bricolage text-xs font-medium text-ink-muted" role="status">
           No matches for “{search.query.trim()}”. Try a city or country name.
         </p>
       )}

@@ -239,7 +239,7 @@ function PreviewSurfaceComponent({
     <div
       ref={handleFrameRef}
       data-theme={theme}
-      className={cn("relative isolate aspect-9/16 overflow-hidden bg-[#07101f]", className)}
+      className={cn("relative isolate aspect-9/16 overflow-hidden bg-night", className)}
     >
       <div
         ref={handleGlobeHostRef}

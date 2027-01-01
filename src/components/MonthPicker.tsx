@@ -45,11 +45,10 @@ function yearOptions(selected?: number): number[] {
 const CHEVRON_INK =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2311234A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
 
-const PANEL_CLASS =
-  "rounded-[20px] border-2 border-[#11234A] bg-[#FFFDF7] p-3 text-[#11234A] shadow-[5px_5px_0_#11234A]";
+const PANEL_CLASS = "rounded-[20px] border-2 border-ink bg-cream p-3 text-ink shadow-stamp-lg";
 
 const SELECT_CLASS =
-  "h-9 w-full appearance-none rounded-xl border-2 border-[#11234A] bg-[#FFD43B] bg-size-[10px_10px] bg-position-[right_9px_center] bg-no-repeat px-2.5 pr-6 font-bricolage text-[12.5px] font-bold text-[#11234A] outline-none transition-colors focus-visible:bg-white";
+  "h-9 w-full appearance-none rounded-xl border-2 border-ink bg-sun bg-size-[10px_10px] bg-position-[right_9px_center] bg-no-repeat px-2.5 pr-6 font-bricolage text-[12.5px] font-bold text-ink outline-none transition-colors focus-visible:bg-white";
 
 const POPOVER_WIDTH = 248;
 
@@ -164,14 +163,14 @@ export function MonthPicker({
       className={`popover-enter fixed ${PANEL_CLASS}`}
     >
       <div className="flex items-center justify-between gap-2 pb-2.5">
-        <span className="font-bricolage text-[13px] font-extrabold tracking-[-0.01em] text-[#11234A]">
+        <span className="font-bricolage text-[13px] font-extrabold tracking-[-0.01em] text-ink">
           When are you going?
         </span>
         <button
           type="button"
           onClick={closeAndRestoreFocus}
           aria-label="Close month picker"
-          className="grid size-6 place-items-center rounded-full text-[#4C5D82] transition-colors hover:bg-[#FFD43B] hover:text-[#11234A]"
+          className="grid size-6 place-items-center rounded-full text-ink-muted transition-colors hover:bg-sun hover:text-ink"
         >
           <svg
             viewBox="0 0 16 16"
@@ -224,14 +223,14 @@ export function MonthPicker({
           type="button"
           onClick={handleClear}
           disabled={!hasValue}
-          className="h-8 rounded-full px-2.5 font-bricolage text-xs font-bold text-[#4C5D82] transition-colors hover:text-[#11234A] disabled:cursor-default disabled:opacity-35"
+          className="h-8 rounded-full px-2.5 font-bricolage text-xs font-bold text-ink-muted transition-colors hover:text-ink disabled:cursor-default disabled:opacity-35"
         >
           Clear
         </button>
         <button
           type="button"
           onClick={closeAndRestoreFocus}
-          className="h-8 rounded-full border-2 border-[#11234A] bg-[#FF5238] px-4 font-bricolage text-xs font-extrabold text-white shadow-[2px_2px_0_#11234A] transition-transform hover:-translate-y-px active:translate-y-0 active:shadow-none"
+          className="h-8 rounded-full border-2 border-ink bg-coral px-4 font-bricolage text-xs font-extrabold text-white shadow-stamp-xs transition-transform hover:-translate-y-px active:translate-y-0 active:shadow-none"
         >
           Done
         </button>
