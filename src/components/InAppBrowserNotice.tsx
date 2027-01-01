@@ -4,21 +4,21 @@ import { createPortal } from "react-dom";
 
 import {
   browserLabelForPlatform,
+  buildExternalBrowserUrl,
   libraryLabelForPlatform,
   type InAppBrowser,
 } from "@/lib/exportDelivery";
 
+function currentExternalHref(browser: InAppBrowser): string {
+  return buildExternalBrowserUrl(window.location.href, browser);
+}
+
 interface InAppBrowserNoticeProps {
   browser: InAppBrowser;
-  onOpenInBrowser: () => void;
   onCopyLink: () => void;
 }
 
-export function InAppBrowserBanner({
-  browser,
-  onOpenInBrowser,
-  onCopyLink,
-}: InAppBrowserNoticeProps) {
+export function InAppBrowserBanner({ browser, onCopyLink }: InAppBrowserNoticeProps) {
   const browserLabel = browserLabelForPlatform(browser.platform);
   return (
     <div className="relative z-40 border-b-2 border-ink bg-sun px-4 py-2.5 text-ink sm:px-8">
@@ -28,14 +28,16 @@ export function InAppBrowserBanner({
           {libraryLabelForPlatform(browser.platform)}.
         </span>
         <span className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onOpenInBrowser}
+          <a
+            href={currentExternalHref(browser)}
+            onClick={(event) => {
+              event.currentTarget.setAttribute("href", currentExternalHref(browser));
+            }}
             className="inline-flex h-8 items-center gap-1.5 rounded-full border-2 border-ink bg-coral px-3 text-[11.5px] leading-none font-extrabold text-white shadow-stamp-xs transition-transform hover:-translate-y-px active:translate-y-0 active:shadow-none"
           >
             <ExternalLink className="size-3.5" strokeWidth={2.4} aria-hidden />
             Open in {browserLabel}
-          </button>
+          </a>
           <button
             type="button"
             onClick={onCopyLink}
@@ -56,7 +58,6 @@ interface InAppBrowserDialogProps extends InAppBrowserNoticeProps {
 
 export function InAppBrowserDialog({
   browser,
-  onOpenInBrowser,
   onCopyLink,
   onClose,
 }: InAppBrowserDialogProps) {
@@ -66,13 +67,13 @@ export function InAppBrowserDialog({
     browser.platform === "ios"
       ? [
           `Tap the menu (•••) in ${browser.name}'s browser.`,
-          'Choose "Open in Browser" to switch to Safari.',
-          `Export your reel, then tap Save to ${libraryLabel}.`,
+          'Choose "Open in external browser" (or "Open in Safari").',
+          `Your stops come along in the link — just export, then tap Save to ${libraryLabel}.`,
         ]
       : [
           `Tap the menu (⋮ or •••) in ${browser.name}'s browser.`,
           'Choose "Open in Chrome" or "Open in browser".',
-          `Export your reel, then tap Save to ${libraryLabel}.`,
+          `Your stops come along in the link — just export, then tap Save to ${libraryLabel}.`,
         ];
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -116,7 +117,7 @@ export function InAppBrowserDialog({
         </h2>
         <p className="mt-2.5 text-[13px] leading-relaxed font-semibold text-ink/70">
           {browser.name}'s in-app browser can't save videos to {libraryLabel}. Open this page in{" "}
-          {browserLabel}, then export again.
+          {browserLabel}; your stops come along in the link.
         </p>
 
         <ol className="mt-4 grid gap-2 rounded-2xl border-2 border-dashed border-ink/15 bg-white/70 p-3">
@@ -137,15 +138,17 @@ export function InAppBrowserDialog({
         </ol>
 
         <div className="mt-4 grid gap-2">
-          <button
-            type="button"
+          <a
+            href={currentExternalHref(browser)}
             autoFocus
-            onClick={onOpenInBrowser}
+            onClick={(event) => {
+              event.currentTarget.setAttribute("href", currentExternalHref(browser));
+            }}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-ink bg-coral px-4 text-[14px] leading-none font-extrabold text-white shadow-stamp-sm transition-all hover:-translate-y-px hover:bg-coral-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-0 active:shadow-none"
           >
             <ExternalLink className="size-4 shrink-0" strokeWidth={2.4} aria-hidden />
             Open in {browserLabel}
-          </button>
+          </a>
           <button
             type="button"
             onClick={onCopyLink}
@@ -156,7 +159,8 @@ export function InAppBrowserDialog({
           </button>
         </div>
         <p className="mt-3 text-center text-[11px] leading-snug font-semibold text-ink/50">
-          If the button doesn't switch apps, use the menu above and paste the copied link.
+          If the button doesn't switch apps, tap ••• and choose Open in external browser — or paste
+          the copied link.
         </p>
       </div>
     </div>,

@@ -11,7 +11,6 @@ import {
   canShareVideoFile,
   copyTextToClipboard,
   detectDeviceInfo,
-  openInExternalBrowser,
   shareVideoFile,
   type DeviceInfo,
 } from "@/lib/exportDelivery";
@@ -233,11 +232,6 @@ export default function App() {
     showToast(`Downloaded your reel to ${destination}.`);
   }, [device.platform, dismissExportedVideo, exportedVideo, showToast]);
 
-  const handleOpenInBrowser = useCallback(() => {
-    if (!device.inAppBrowser) return;
-    openInExternalBrowser(window.location.href, device.inAppBrowser.platform);
-  }, [device.inAppBrowser]);
-
   const handleCopyLink = useCallback(async () => {
     const copied = await copyTextToClipboard(window.location.href);
     if (!copied) {
@@ -267,11 +261,7 @@ export default function App() {
   return (
     <div ref={handleRootRef} className="min-h-dvh">
       {device.inAppBrowser && (
-        <InAppBrowserBanner
-          browser={device.inAppBrowser}
-          onOpenInBrowser={handleOpenInBrowser}
-          onCopyLink={handleCopyLink}
-        />
+        <InAppBrowserBanner browser={device.inAppBrowser} onCopyLink={handleCopyLink} />
       )}
       <TripStudio model={studio} />
       {exportedVideo && device.platform && (
@@ -286,7 +276,6 @@ export default function App() {
       {inAppDialogOpen && device.inAppBrowser && (
         <InAppBrowserDialog
           browser={device.inAppBrowser}
-          onOpenInBrowser={handleOpenInBrowser}
           onCopyLink={handleCopyLink}
           onClose={() => setInAppDialogOpen(false)}
         />
