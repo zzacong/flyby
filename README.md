@@ -10,7 +10,7 @@ Add your ordered list of countries and cities (with optional month/year labels),
 - **Visited Country Highlighting**: Highlights each visited country as a glowing filled polygon using `world-atlas` 50m TopoJSON.
 - **Dynamic Camera & Flight Choreography**: Zooms in closely on each stop pause (displaying the city pill, leg distance, country flag, and optional month/year), zooms out to orbital altitude while tracking a 3D airliner along a progressively drawn great-circle trail, and pulls back for an outro summary.
 - **Dynamic Video Duration**: Video length automatically scales to your route length and selected pace (**Snappy**, **Normal**, or **Cinematic**).
-- **Offline Location Autocomplete**: Bundled index of 211 countries and 1,008 major world cities—instant search with zero geocoding API keys.
+- **Offline Location Autocomplete**: Bundled index of 224 countries and 1,649 major world cities—instant search with zero geocoding API keys.
 - **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` or `1440×2560` H.264 `.mp4` encoding at 30 or 60 fps via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
 - **Local Persistence**: Trip title, stops, look, and pace auto-save to `localStorage` (`flyby-trip-v1`).
 
