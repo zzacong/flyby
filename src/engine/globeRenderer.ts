@@ -227,6 +227,19 @@ interface ArcMaterialSet {
   halo: THREE.MeshBasicMaterial;
 }
 
+interface PinMaterialSet {
+  glowVisited: THREE.SpriteMaterial;
+  glowActive: THREE.SpriteMaterial;
+  coreVisited: THREE.MeshBasicMaterial;
+  coreActive: THREE.MeshBasicMaterial;
+}
+
+function stopSwatchIndex(stopIndex: number): number {
+  // Stop 0 (origin) uses leg 0's color; every destination stop i >= 1 matches its incoming leg (i - 1).
+  const legIndex = Math.max(0, stopIndex - 1);
+  return legIndex % LEG_ARC_PALETTE.length;
+}
+
 interface ThemePalette {
   background: number;
   domeTop: number;
@@ -247,13 +260,8 @@ interface ThemePalette {
   earthEmissiveIntensity: number;
   arcGlowOpacity: number;
   arcHaloOpacity: number;
-  pinCoreVisited: number;
-  pinCoreActive: number;
-  pinGlowVisited: number;
-  pinGlowActive: number;
   pinGlowVisitedOpacity: number;
   pinGlowActiveOpacity: number;
-  rippleColor: number;
   planeWhiteEmissive: number;
   planeGreyEmissive: number;
   planeAccentEmissive: number;
@@ -284,13 +292,8 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     earthEmissiveIntensity: 0.18,
     arcGlowOpacity: 0.72,
     arcHaloOpacity: 0.24,
-    pinCoreVisited: 0xf8b878,
-    pinCoreActive: 0xfff7e6,
-    pinGlowVisited: 0xffd9a6,
-    pinGlowActive: 0xffffff,
     pinGlowVisitedOpacity: 0.82,
     pinGlowActiveOpacity: 1,
-    rippleColor: 0xf8b878,
     planeWhiteEmissive: 0.5,
     planeGreyEmissive: 0.42,
     planeAccentEmissive: 0.95,
@@ -319,13 +322,8 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     earthEmissiveIntensity: 0.18,
     arcGlowOpacity: 0.76,
     arcHaloOpacity: 0.26,
-    pinCoreVisited: 0xf59e0b,
-    pinCoreActive: 0xfff7e6,
-    pinGlowVisited: 0xffe4b8,
-    pinGlowActive: 0xffffff,
     pinGlowVisitedOpacity: 0.78,
     pinGlowActiveOpacity: 1,
-    rippleColor: 0xfbbf24,
     planeWhiteEmissive: 0.22,
     planeGreyEmissive: 0.18,
     planeAccentEmissive: 0.7,
@@ -960,10 +958,10 @@ function createPinGlowTexture(): THREE.CanvasTexture {
   if (ctx) {
     const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
-    gradient.addColorStop(0.18, "rgba(255, 243, 214, 0.95)");
-    gradient.addColorStop(0.42, "rgba(251, 191, 36, 0.55)");
-    gradient.addColorStop(0.75, "rgba(245, 158, 11, 0.14)");
-    gradient.addColorStop(1, "rgba(245, 158, 11, 0)");
+    gradient.addColorStop(0.18, "rgba(255, 255, 255, 0.95)");
+    gradient.addColorStop(0.42, "rgba(255, 255, 255, 0.55)");
+    gradient.addColorStop(0.75, "rgba(255, 255, 255, 0.14)");
+    gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
   }
@@ -1037,10 +1035,7 @@ export class GlobeRenderer {
   private readonly pinsRoot = new THREE.Group();
   private readonly arcMaterialSets: ArcMaterialSet[];
   private readonly pinGlowTexture: THREE.CanvasTexture;
-  private readonly pinGlowVisitedMaterial: THREE.SpriteMaterial;
-  private readonly pinGlowActiveMaterial: THREE.SpriteMaterial;
-  private readonly pinCoreVisitedMaterial: THREE.MeshBasicMaterial;
-  private readonly pinCoreActiveMaterial: THREE.MeshBasicMaterial;
+  private readonly pinMaterialSets: PinMaterialSet[];
   private readonly pinSphereGeometry: THREE.SphereGeometry;
   private readonly rippleGeometry: THREE.RingGeometry;
   private readonly rippleMaterials: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial];
@@ -1353,36 +1348,38 @@ export class GlobeRenderer {
     }));
     this.scene.add(this.legsRoot);
 
-    // Stop pins + ripples.
+    // Stop pins + ripples: one pre-allocated material set per palette colour.
     this.pinGlowTexture = this.trackTexture(createPinGlowTexture());
-    this.pinGlowVisitedMaterial = this.trackMaterial(
-      new THREE.SpriteMaterial({
-        map: this.pinGlowTexture,
-        color: 0xffd9a6,
-        transparent: true,
-        opacity: 0.82,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
-    this.pinGlowActiveMaterial = this.trackMaterial(
-      new THREE.SpriteMaterial({
-        map: this.pinGlowTexture,
-        color: 0xffffff,
-        transparent: true,
-        opacity: 1,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
-    this.pinCoreVisitedMaterial = this.trackMaterial(
-      new THREE.MeshBasicMaterial({ color: 0xf8b878, toneMapped: false }),
-    );
-    this.pinCoreActiveMaterial = this.trackMaterial(
-      new THREE.MeshBasicMaterial({ color: 0xfff7e6, toneMapped: false }),
-    );
+    this.pinMaterialSets = LEG_ARC_PALETTE.map((swatch) => ({
+      glowVisited: this.trackMaterial(
+        new THREE.SpriteMaterial({
+          map: this.pinGlowTexture,
+          color: swatch.halo,
+          transparent: true,
+          opacity: 0.82,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      ),
+      glowActive: this.trackMaterial(
+        new THREE.SpriteMaterial({
+          map: this.pinGlowTexture,
+          color: swatch.glow,
+          transparent: true,
+          opacity: 1,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      ),
+      coreVisited: this.trackMaterial(
+        new THREE.MeshBasicMaterial({ color: swatch.halo, toneMapped: false }),
+      ),
+      coreActive: this.trackMaterial(
+        new THREE.MeshBasicMaterial({ color: swatch.core, toneMapped: false }),
+      ),
+    }));
     this.pinSphereGeometry = this.trackGeometry(new THREE.SphereGeometry(0.0044, 14, 10));
     this.scene.add(this.pinsRoot);
 
@@ -2073,13 +2070,10 @@ export class GlobeRenderer {
       materials.halo.opacity = palette.arcHaloOpacity;
     }
 
-    this.pinGlowVisitedMaterial.color.setHex(palette.pinGlowVisited);
-    this.pinGlowVisitedMaterial.opacity = palette.pinGlowVisitedOpacity;
-    this.pinGlowActiveMaterial.color.setHex(palette.pinGlowActive);
-    this.pinGlowActiveMaterial.opacity = palette.pinGlowActiveOpacity;
-    this.pinCoreVisitedMaterial.color.setHex(palette.pinCoreVisited);
-    this.pinCoreActiveMaterial.color.setHex(palette.pinCoreActive);
-    for (const material of this.rippleMaterials) material.color.setHex(palette.rippleColor);
+    for (const set of this.pinMaterialSets) {
+      set.glowVisited.opacity = palette.pinGlowVisitedOpacity;
+      set.glowActive.opacity = palette.pinGlowActiveOpacity;
+    }
 
     this.planeWhiteMaterial.emissiveIntensity = palette.planeWhiteEmissive;
     this.planeGreyMaterial.emissiveIntensity = palette.planeGreyEmissive;
@@ -2287,16 +2281,19 @@ export class GlobeRenderer {
     // ── Stop pins ──
     this.pinsRoot.clear();
     this.pins = [];
-    for (const stop of stops) {
+    for (let i = 0; i < stops.length; i++) {
+      const stop = stops[i];
+      if (!stop) continue;
+      const pinMaterials = this.pinMaterialSets[stopSwatchIndex(i)]!;
       const [ux, uy, uz] = latLngToVec3(stop.lat, stop.lng, 1);
       const up = new THREE.Vector3(ux, uy, uz).normalize();
 
-      const sprite = new THREE.Sprite(this.pinGlowVisitedMaterial);
+      const sprite = new THREE.Sprite(pinMaterials.glowVisited);
       sprite.position.copy(up).multiplyScalar(PIN_SPRITE_RADIUS);
       sprite.renderOrder = 7;
       sprite.visible = false;
 
-      const core = new THREE.Mesh(this.pinSphereGeometry, this.pinCoreVisitedMaterial);
+      const core = new THREE.Mesh(this.pinSphereGeometry, pinMaterials.coreVisited);
       core.position.copy(up).multiplyScalar(PIN_CORE_RADIUS);
       core.visible = false;
 
@@ -2353,8 +2350,9 @@ export class GlobeRenderer {
       pin.core.visible = visible;
       if (!visible) continue;
 
-      pin.sprite.material = isActive ? this.pinGlowActiveMaterial : this.pinGlowVisitedMaterial;
-      pin.core.material = isActive ? this.pinCoreActiveMaterial : this.pinCoreVisitedMaterial;
+      const pinMaterials = this.pinMaterialSets[stopSwatchIndex(i)]!;
+      pin.sprite.material = isActive ? pinMaterials.glowActive : pinMaterials.glowVisited;
+      pin.core.material = isActive ? pinMaterials.coreActive : pinMaterials.coreVisited;
 
       const pulse = isActive ? 1 + 0.1 * Math.sin(frame.pauseProgress * Math.PI * 4) : 1;
       const baseScale = isActive ? 0.046 : 0.034;
@@ -2363,14 +2361,16 @@ export class GlobeRenderer {
 
     const activeStop = activeIndex >= 0 ? stops[activeIndex] : undefined;
     const showRipples = isStopPhase && activeStop !== undefined;
+    const activeSwatch = activeIndex >= 0 ? LEG_ARC_PALETTE[stopSwatchIndex(activeIndex)] : undefined;
     for (let k = 0; k < 2; k++) {
       const mesh = this.rippleMeshes[k];
       const material = this.rippleMaterials[k];
       if (!mesh || !material) continue;
-      if (!showRipples || !activeStop) {
+      if (!showRipples || !activeStop || !activeSwatch) {
         mesh.visible = false;
         continue;
       }
+      material.color.setHex(activeSwatch.halo);
       const [x, y, z] = latLngToVec3(activeStop.lat, activeStop.lng, RIPPLE_RADIUS);
       this.tmpA.set(x, y, z);
       this.tmpB.copy(this.tmpA).normalize();
