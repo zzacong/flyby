@@ -1,5 +1,6 @@
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
+import { Analytics } from "@vercel/analytics/react";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import type { ReactNode } from "react";
 
@@ -95,6 +96,7 @@ function RootDocument({ children }: { children: ReactNode }) {
             },
           ]}
         />
+        <Analytics />
         <Scripts />
       </body>
     </html>
