@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { ArrowLeftRight, CalendarDays, Download, GripVertical, Pencil, Trash2 } from "lucide-react";
+import { FlybyLogo } from "./FlybyLogo";
 import { LocationSearch } from "./LocationSearch";
 import { MonthYearPopover, type StopTimeValue } from "./MonthYearPopover";
 import { useTripStore } from "../store/useTripStore";
@@ -498,12 +499,7 @@ function ItineraryPanelComponent({
     >
       <div className="mx-auto w-full max-w-[640px] px-6 pt-8 pb-10 sm:px-10 lg:px-12">
         <header className="flex items-center justify-between gap-4">
-          <div
-            aria-label="Flyby"
-            className="font-serif text-[28px] leading-none font-medium tracking-[-0.025em] text-ink italic select-none"
-          >
-            Flyby<span className="text-cobalt">.</span>
-          </div>
+          <FlybyLogo />
           <div
             role="status"
             aria-live="polite"
