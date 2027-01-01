@@ -654,6 +654,24 @@ export function TripStudio({ model }: { model: StudioModel }) {
                     <span className="text-[11.5px] leading-tight font-semibold text-cream/88">
                       Drag a row, or use ↑ ↓ to reorder.
                     </span>
+                    <span className="flex items-center gap-2.5 text-[11.5px] leading-tight font-bold">
+                      <button
+                        type="button"
+                        onClick={editor.handleLoadSample}
+                        className="underline decoration-cream/40 underline-offset-4 transition-colors hover:text-white hover:decoration-sun"
+                      >
+                        Load sample
+                      </button>
+                      <span aria-hidden className="h-3 w-px bg-cream/35" />
+                      <button
+                        type="button"
+                        onClick={editor.handleClear}
+                        disabled={stopCount === 0}
+                        className="underline decoration-cream/40 underline-offset-4 transition-colors hover:text-white hover:decoration-sun disabled:cursor-default disabled:opacity-45 disabled:hover:text-cream disabled:hover:decoration-cream/40"
+                      >
+                        Clear
+                      </button>
+                    </span>
                   </div>
                   <AddDestinationSearch onAdd={editor.handleAdd} />
                 </div>
@@ -930,23 +948,6 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   <span>
                     {stopCount} {stopCount === 1 ? "stop" : "stops"} / {formatClock(total)} /{" "}
                     {resolution.width}×{resolution.height} / {exportFps} fps
-                  </span>
-                  <span className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={editor.handleLoadSample}
-                      className="underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ink hover:decoration-coral"
-                    >
-                      Load sample
-                    </button>
-                    <button
-                      type="button"
-                      onClick={editor.handleClear}
-                      disabled={stopCount === 0}
-                      className="underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ink hover:decoration-coral disabled:cursor-default disabled:opacity-35 disabled:hover:text-ink/55"
-                    >
-                      Clear
-                    </button>
                   </span>
                 </div>
               </div>
