@@ -3,7 +3,7 @@ export type ThemeMode = "daylight" | "night";
 export type PaceMode = "snappy" | "normal" | "cinematic";
 
 export const SPEED_SCALE_MIN = 0.5;
-export const SPEED_SCALE_MAX = 2.5;
+export const SPEED_SCALE_MAX = 4;
 
 export const PACE_SPEED_PRESETS: Readonly<Record<PaceMode, number>> = {
   cinematic: 0.7,

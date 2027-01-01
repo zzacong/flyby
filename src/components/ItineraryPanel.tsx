@@ -726,9 +726,24 @@ function ItineraryPanelComponent({
                 aria-hidden
                 className="relative mx-1.75 h-3.5 font-mono text-[9px] leading-none font-medium tracking-[-0.01em] text-faint tabular-nums select-none"
               >
-                <span className="absolute left-0">0.5×</span>
-                <span className="absolute left-[25%] -translate-x-1/2">1×</span>
-                <span className="absolute right-0">2.5×</span>
+                <span className="absolute left-0">{SPEED_SCALE_MIN}×</span>
+                <span
+                  className="absolute -translate-x-1/2"
+                  style={{
+                    left: `${((1 - SPEED_SCALE_MIN) / (SPEED_SCALE_MAX - SPEED_SCALE_MIN)) * 100}%`,
+                  }}
+                >
+                  1×
+                </span>
+                <span
+                  className="absolute -translate-x-1/2"
+                  style={{
+                    left: `${((2 - SPEED_SCALE_MIN) / (SPEED_SCALE_MAX - SPEED_SCALE_MIN)) * 100}%`,
+                  }}
+                >
+                  2×
+                </span>
+                <span className="absolute right-0">{SPEED_SCALE_MAX}×</span>
               </div>
             </div>
           </div>
