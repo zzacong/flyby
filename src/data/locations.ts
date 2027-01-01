@@ -1690,6 +1690,6 @@ export const SAMPLE_STOPS: TripStop[] = [
   { ...makeStop("city:cn:shanghai", { month: 3, year: 2026 }), name: "上海", country: "中国" },
   makeStop("city:jp:sapporo", { month: 4, year: 2026 }),
   makeStop("city:nl:amsterdam"),
-  makeStop("city:us:new-york", { month: 9, year: 2026 }),
-  makeStop("city:au:sydney", { month: 12, year: 2026 }),
+  makeStop("city:th:bangkok", { month: 9, year: 2026 }),
+  makeStop("city:ae:dubai", { month: 12, year: 2026 }),
 ];
