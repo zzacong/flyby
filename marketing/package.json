@@ -1,0 +1,17 @@
+{
+  "name": "flyby-marketing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node scripts/capture.mjs",
+    "extract": "node scripts/extract-reel.mjs",
+    "music": "node scripts/make-music.mjs",
+    "render": "node scripts/render.mjs",
+    "gif": "node scripts/render.mjs --gif-only",
+    "preview": "node scripts/preview.mjs",
+    "all": "node scripts/capture.mjs && node scripts/extract-reel.mjs && node scripts/make-music.mjs && node scripts/render.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.0"
+  }
+}

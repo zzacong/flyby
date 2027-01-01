@@ -4,6 +4,12 @@ A free, browser-based **travel reel maker** that turns your trip into an **Insta
 
 Add your ordered list of countries and cities (with optional month/year labels), edit the ending title card, preview the animated flight reel live, and export a smooth `1080×1920` H.264 `.mp4` directly in your browser—no account, no backend, and no server rendering fees.
 
+## See it in action
+
+<img src="marketing/out/flyby-howto-16x9.gif" alt="Flyby how-to: add your stops, pick a look, watch your trip fly, and export a 9:16 MP4" width="100%" />
+
+The 14-second silent how-to above and a 10-second hype montage — in both 16:9 and 9:16 — are rendered from the live app with the scripts in [`marketing/`](marketing/README.md). Run `pnpm render` there to generate the MP4s.
+
 ## Features
 
 - **Realistic 3D Satellite Globe (Daylight & Night)**: Locally bundled 4K NASA Blue Marble and Black Marble textures with topology bump shading and Fresnel atmospheric glow.
