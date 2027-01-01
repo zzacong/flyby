@@ -57,6 +57,11 @@ const TEXTURE_URLS = {
   topology: "/textures/earth-topology.png",
 } as const;
 
+const EARTH_TEXTURE_URLS: Record<ThemeMode, string> = {
+  daylight: TEXTURE_URLS.day,
+  night: TEXTURE_URLS.night,
+};
+
 // ── Small math helpers ──────────────────────────────────────────────────────
 
 function clamp(value: number, min: number, max: number): number {
@@ -677,7 +682,6 @@ void main() {
 `;
 
 const NIGHT_EARTH_FRAGMENT_SHADER = /* glsl */ `
-uniform sampler2D uDayMap;
 uniform sampler2D uNightMap;
 uniform vec3 uSunDirection;
 uniform vec3 uOceanDeep;
@@ -696,8 +700,10 @@ varying vec3 vWorldPosition;
 ${EARTH_OCEAN_MASK_GLSL}
 
 void main() {
-  vec3 day = texture2D(uDayMap, vUv).rgb;
   vec3 night = texture2D(uNightMap, vUv).rgb;
+  // Only the active theme's Earth texture stays resident on the GPU, so derive
+  // the night-side land/water and terrain detail from Black Marble itself.
+  vec3 day = night;
   float dayLuma = max(dot(day, LUMA_WEIGHTS), 1e-4);
   float ocean = earthOceanMask(day);
 
@@ -819,7 +825,7 @@ interface IncomingHighlightUniforms {
 
 interface DayEarthUniforms {
   [uniform: string]: THREE.IUniform;
-  uDayMap: THREE.IUniform<THREE.Texture>;
+  uDayMap: THREE.IUniform<THREE.Texture | null>;
   uSunColor: THREE.IUniform<THREE.Color>;
   uSunIntensity: THREE.IUniform<number>;
   uAmbientColor: THREE.IUniform<THREE.Color>;
@@ -835,8 +841,7 @@ interface DayEarthUniforms {
 
 interface NightEarthUniforms {
   [uniform: string]: THREE.IUniform;
-  uDayMap: THREE.IUniform<THREE.Texture>;
-  uNightMap: THREE.IUniform<THREE.Texture>;
+  uNightMap: THREE.IUniform<THREE.Texture | null>;
   uSunDirection: THREE.IUniform<THREE.Vector3>;
   uOceanDeep: THREE.IUniform<THREE.Color>;
   uOceanShallow: THREE.IUniform<THREE.Color>;
@@ -911,8 +916,11 @@ export class GlobeRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly textureLoader = new THREE.TextureLoader();
-  private readonly readyPromise: Promise<void>;
+  private readonly imageLoader = new THREE.ImageLoader();
+  private whenReadyPromise: Promise<void> | null = null;
+  private readonly maxTextureSize: number;
+  private readonly maxAnisotropy: number;
+  private readonly selfManagedCanvas: boolean;
 
   private cssWidth: number;
   private cssHeight: number;
@@ -928,14 +936,27 @@ export class GlobeRenderer {
   private readonly ownedMaterials: THREE.Material[] = [];
   private readonly ownedTextures: THREE.Texture[] = [];
 
+  // Only one theme's Earth texture is kept alive on the GPU at a time.
+  private activeEarthTexture: THREE.Texture | null = null;
+  private activeEarthTheme: ThemeMode | null = null;
+  private requestedEarthTheme: ThemeMode = "daylight";
+  private earthLoadSeq = 0;
+  private pendingEarthPromise: Promise<void> | null = null;
+  private pendingEarthTheme: ThemeMode | null = null;
+  private failedEarthTheme: ThemeMode | null = null;
+  private readonly preloadedEarthTextures = new Map<ThemeMode, THREE.Texture>();
+  private topologyTexture: THREE.Texture | null = null;
+  private topologyPromise: Promise<void> | null = null;
+  private hasRendered = false;
+  private explicitAssetsRequested = false;
+
   // Earth + highlight
-  private readonly dayTexture: THREE.Texture;
-  private readonly nightTexture: THREE.Texture;
   private readonly highlightCanvas: HTMLCanvasElement;
   private readonly highlightTexture: THREE.CanvasTexture;
   private readonly dayMesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly nightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly dayUniforms: DayEarthUniforms;
+  private readonly nightUniforms: NightEarthUniforms;
   private readonly sunDirection = new THREE.Vector3(0, 0, 1);
   private readonly highlightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private readonly incomingHighlightCanvas: HTMLCanvasElement;
@@ -1016,6 +1037,7 @@ export class GlobeRenderer {
         ? options.pixelRatio
         : fallbackRatio;
     this.pixelRatio = clamp(ratio, 0.25, 4);
+    this.selfManagedCanvas = options.canvas === undefined;
 
     this.canvas = options.canvas ?? document.createElement("canvas");
     this.renderer = new THREE.WebGLRenderer({
@@ -1043,34 +1065,18 @@ export class GlobeRenderer {
     this.camera.updateMatrixWorld();
 
     const maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    const { promise: readyPromise, settle } = this.createReadySettler();
-    this.readyPromise = readyPromise;
-
-    // Textures: material references stay valid while the images stream in.
-    this.dayTexture = this.trackTexture(
-      this.textureLoader.load(TEXTURE_URLS.day, settle, undefined, settle),
-    );
-    this.dayTexture.colorSpace = THREE.SRGBColorSpace;
-    this.dayTexture.anisotropy = maxAnisotropy;
-
-    this.nightTexture = this.trackTexture(
-      this.textureLoader.load(TEXTURE_URLS.night, settle, undefined, settle),
-    );
-    this.nightTexture.colorSpace = THREE.SRGBColorSpace;
-    this.nightTexture.anisotropy = maxAnisotropy;
-
-    // Loaded and tracked so exports still wait for every texture asset.
-    const topologyTexture = this.trackTexture(
-      this.textureLoader.load(TEXTURE_URLS.topology, settle, undefined, settle),
-    );
-    topologyTexture.colorSpace = THREE.NoColorSpace;
-    topologyTexture.anisotropy = maxAnisotropy;
+    this.maxAnisotropy = maxAnisotropy;
+    const capabilityMaxTextureSize = this.renderer.capabilities.maxTextureSize;
+    this.maxTextureSize =
+      Number.isFinite(capabilityMaxTextureSize) && capabilityMaxTextureSize > 0
+        ? Math.floor(capabilityMaxTextureSize)
+        : 4096;
 
     // Earth: one shared sphere, day + night materials toggled by theme.
     const earthGeometry = this.trackGeometry(new THREE.SphereGeometry(1, 96, 64));
 
     const dayUniforms: DayEarthUniforms = {
-      uDayMap: { value: this.dayTexture },
+      uDayMap: { value: null },
       uSunColor: { value: new THREE.Color(0xfff6e8) },
       uSunIntensity: { value: 2.6 },
       uAmbientColor: { value: new THREE.Color(0xdbeafe) },
@@ -1096,8 +1102,7 @@ export class GlobeRenderer {
     this.dayMesh.renderOrder = 0;
 
     const nightUniforms: NightEarthUniforms = {
-      uDayMap: { value: this.dayTexture },
-      uNightMap: { value: this.nightTexture },
+      uNightMap: { value: null },
       uSunDirection: { value: this.sunDirection },
       uOceanDeep: { value: new THREE.Color(0x071a2f) },
       uOceanShallow: { value: new THREE.Color(0x0c2642) },
@@ -1108,6 +1113,7 @@ export class GlobeRenderer {
       uRimColor: { value: new THREE.Color(0x2a5282) },
       uRimIntensity: { value: 0.16 },
     };
+    this.nightUniforms = nightUniforms;
     const nightMaterial = this.trackMaterial(
       new THREE.ShaderMaterial({
         uniforms: nightUniforms,
@@ -1421,13 +1427,69 @@ export class GlobeRenderer {
     });
     this.scene.add(this.planeGroup, this.shadowGroup);
 
-    this.applyTheme("daylight");
+    this.applyTheme("daylight", false);
   }
 
   // ── Public API ────────────────────────────────────────────────────────────
 
-  whenReady(): Promise<void> {
-    return this.readyPromise;
+  whenReady(theme?: ThemeMode): Promise<void> {
+    if (theme !== undefined) return this.loadAssets(theme);
+    if (!this.whenReadyPromise) {
+      const ready = this.loadInitialAssets();
+      this.whenReadyPromise = !this.selfManagedCanvas
+        ? ready
+        : ready.then(async () => {
+            if (this.disposed || this.explicitAssetsRequested) return;
+            const activeTheme = this.activeEarthTheme;
+            if (!activeTheme) return;
+            const otherTheme: ThemeMode = activeTheme === "daylight" ? "night" : "daylight";
+            if (
+              this.activeEarthTheme === otherTheme ||
+              this.preloadedEarthTextures.has(otherTheme) ||
+              this.pendingEarthTheme === otherTheme
+            ) {
+              return;
+            }
+            // Offline exporters construct a self-managed renderer and only reveal
+            // the requested theme on their first frame. Preload the other theme's
+            // source without binding/uploading it so that frame is never untextured.
+            const texture = await this.loadImageTexture(
+              EARTH_TEXTURE_URLS[otherTheme],
+              THREE.SRGBColorSpace,
+            );
+            if (!texture) return;
+            if (
+              this.disposed ||
+              this.activeEarthTheme === otherTheme ||
+              this.preloadedEarthTextures.has(otherTheme)
+            ) {
+              texture.dispose();
+              return;
+            }
+            this.preloadedEarthTextures.set(otherTheme, texture);
+          });
+    }
+    return this.whenReadyPromise;
+  }
+
+  loadAssets(initialTheme?: ThemeMode): Promise<void> {
+    this.explicitAssetsRequested = true;
+    this.failedEarthTheme = null;
+    if (this.disposed) return Promise.resolve();
+    const theme = initialTheme ?? this.currentTheme ?? "daylight";
+    if (theme !== this.currentTheme) this.applyTheme(theme);
+    return Promise.all([
+      this.ensureTopologyTexture(),
+      this.requestEarthTexture(theme),
+    ]).then(() => {
+      this.releasePreloadedExcept(theme);
+    });
+  }
+
+  setTheme(theme: ThemeMode): Promise<void> {
+    this.failedEarthTheme = null;
+    this.applyTheme(theme);
+    return this.requestEarthTexture(theme);
   }
 
   resize(width: number, height: number, pixelRatio?: number): void {
@@ -1452,6 +1514,7 @@ export class GlobeRenderer {
     const { stops, frame, theme } = params;
 
     this.applyTheme(theme);
+    this.releasePreloadedExcept(theme);
     this.updateHighlight(
       frame.visitedIsoNumerics,
       frame.incomingIsoNumeric,
@@ -1467,6 +1530,7 @@ export class GlobeRenderer {
     this.updatePlane(frame, stops);
 
     this.renderer.render(this.scene, this.camera);
+    this.hasRendered = true;
   }
 
   projectToScreen(lat: number, lng: number, altitude = 0.004): ProjectedPoint {
@@ -1500,6 +1564,24 @@ export class GlobeRenderer {
     if (this.disposed) return;
     this.disposed = true;
 
+    this.earthLoadSeq += 1;
+    this.pendingEarthPromise = null;
+    this.pendingEarthTheme = null;
+    this.failedEarthTheme = null;
+    this.whenReadyPromise = null;
+    this.topologyTexture = null;
+    this.topologyPromise = null;
+
+    if (this.activeEarthTexture) {
+      this.dayUniforms.uDayMap.value = null;
+      this.nightUniforms.uNightMap.value = null;
+      this.activeEarthTexture.dispose();
+      this.activeEarthTexture = null;
+      this.activeEarthTheme = null;
+    }
+    for (const texture of this.preloadedEarthTextures.values()) texture.dispose();
+    this.preloadedEarthTextures.clear();
+
     this.clearLegs();
     this.pins = [];
     this.scene.clear();
@@ -1516,21 +1598,172 @@ export class GlobeRenderer {
 
   // ── Setup helpers ─────────────────────────────────────────────────────────
 
-  private createReadySettler(): { promise: Promise<void>; settle: () => void } {
-    let resolveReady: (() => void) | null = null;
-    const promise = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
-    let remaining = 3;
-    const settle = (): void => {
-      remaining -= 1;
-      if (remaining <= 0 && resolveReady) {
-        const resolve = resolveReady;
-        resolveReady = null;
-        resolve();
+  private loadInitialAssets(): Promise<void> {
+    return Promise.all([
+      this.ensureTopologyTexture(),
+      this.requestEarthTexture(this.currentTheme ?? "daylight"),
+    ]).then(() => undefined);
+  }
+
+  private ensureTopologyTexture(): Promise<void> {
+    if (this.topologyTexture) return Promise.resolve();
+    if (!this.topologyPromise) {
+      this.topologyPromise = this.loadImageTexture(
+        TEXTURE_URLS.topology,
+        THREE.NoColorSpace,
+      ).then((texture) => {
+        if (!texture) return;
+        if (this.disposed) {
+          texture.dispose();
+          return;
+        }
+        this.topologyTexture = this.trackTexture(texture);
+      });
+    }
+    return this.topologyPromise;
+  }
+
+  private loadImageTexture(
+    url: string,
+    colorSpace: THREE.ColorSpace,
+  ): Promise<THREE.Texture | null> {
+    return this.imageLoader
+      .loadAsync(url)
+      .then((image) => {
+        if (this.disposed) return null;
+        const clampedCanvas = this.clampImageToMaxTextureSize(image);
+        const texture = clampedCanvas
+          ? new THREE.CanvasTexture(clampedCanvas)
+          : new THREE.Texture(image);
+        texture.colorSpace = colorSpace;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.generateMipmaps = true;
+        texture.anisotropy = this.maxAnisotropy;
+        texture.needsUpdate = true;
+        return texture;
+      })
+      .catch((error: unknown) => {
+        console.warn(`Flyby: could not load texture ${url}.`, error);
+        return null;
+      });
+  }
+
+  private clampImageToMaxTextureSize(image: HTMLImageElement): HTMLCanvasElement | null {
+    const sourceWidth = image.naturalWidth || image.width;
+    const sourceHeight = image.naturalHeight || image.height;
+    const maxSize = this.maxTextureSize;
+    if (sourceWidth <= 0 || sourceHeight <= 0) return null;
+    if (sourceWidth <= maxSize && sourceHeight <= maxSize) return null;
+
+    const scale = Math.min(maxSize / sourceWidth, maxSize / sourceHeight);
+    const width = Math.max(1, Math.floor(sourceWidth * scale));
+    const height = Math.max(1, Math.floor(sourceHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(image, 0, 0, width, height);
+    return canvas;
+  }
+
+  private requestEarthTexture(theme: ThemeMode): Promise<void> {
+    this.requestedEarthTheme = theme;
+    if (this.failedEarthTheme === theme) return Promise.resolve();
+    if (this.failedEarthTheme !== null && this.failedEarthTheme !== theme) {
+      this.failedEarthTheme = null;
+    }
+
+    const preloaded = this.preloadedEarthTextures.get(theme);
+    if (preloaded) {
+      this.preloadedEarthTextures.delete(theme);
+      this.cancelPendingEarthLoad();
+      if (this.disposed) {
+        preloaded.dispose();
+        return Promise.resolve();
       }
-    };
-    return { promise, settle };
+      this.activateEarthTexture(theme, preloaded);
+      return Promise.resolve();
+    }
+
+    if (this.activeEarthTexture && this.activeEarthTheme === theme) {
+      this.cancelPendingEarthLoad();
+      this.syncEarthMeshVisibility();
+      return Promise.resolve();
+    }
+
+    if (this.pendingEarthPromise && this.pendingEarthTheme === theme) {
+      return this.pendingEarthPromise;
+    }
+
+    const seq = this.earthLoadSeq + 1;
+    this.earthLoadSeq = seq;
+    const promise = this.loadImageTexture(
+      EARTH_TEXTURE_URLS[theme],
+      THREE.SRGBColorSpace,
+    )
+      .then((texture) => {
+        if (!texture) {
+          if (!this.disposed && seq === this.earthLoadSeq && this.requestedEarthTheme === theme) {
+            this.failedEarthTheme = theme;
+          }
+          return;
+        }
+        if (this.disposed || seq !== this.earthLoadSeq || this.requestedEarthTheme !== theme) {
+          texture.dispose();
+          return;
+        }
+        this.failedEarthTheme = null;
+        this.activateEarthTexture(theme, texture);
+      })
+      .finally(() => {
+        if (seq === this.earthLoadSeq) {
+          this.pendingEarthPromise = null;
+          this.pendingEarthTheme = null;
+        }
+      });
+    this.pendingEarthPromise = promise;
+    this.pendingEarthTheme = theme;
+    return promise;
+  }
+
+  private cancelPendingEarthLoad(): void {
+    this.earthLoadSeq += 1;
+    this.pendingEarthPromise = null;
+    this.pendingEarthTheme = null;
+  }
+
+  private activateEarthTexture(theme: ThemeMode, texture: THREE.Texture): void {
+    const previous = this.activeEarthTexture;
+    this.activeEarthTexture = texture;
+    this.activeEarthTheme = theme;
+    this.dayUniforms.uDayMap.value = texture;
+    this.nightUniforms.uNightMap.value = texture;
+    if (previous && previous !== texture) previous.dispose();
+    this.syncEarthMeshVisibility();
+    this.refreshAfterTextureChange();
+  }
+
+  private releasePreloadedExcept(theme?: ThemeMode): void {
+    for (const [key, texture] of this.preloadedEarthTextures) {
+      if (key === theme) continue;
+      this.preloadedEarthTextures.delete(key);
+      texture.dispose();
+    }
+  }
+
+  private syncEarthMeshVisibility(): void {
+    const displayedTheme = this.activeEarthTexture ? this.activeEarthTheme : this.currentTheme;
+    this.dayMesh.visible = displayedTheme === "daylight";
+    this.nightMesh.visible = displayedTheme === "night";
+  }
+
+  private refreshAfterTextureChange(): void {
+    if (this.disposed || !this.hasRendered) return;
+    this.renderer.render(this.scene, this.camera);
   }
 
   private trackGeometry<T extends THREE.BufferGeometry>(geometry: T): T {
@@ -1727,15 +1960,17 @@ export class GlobeRenderer {
 
   // ── Per-frame updates ─────────────────────────────────────────────────────
 
-  private applyTheme(theme: ThemeMode): void {
-    if (this.currentTheme === theme) return;
+  private applyTheme(theme: ThemeMode, triggerTextureLoad = true): void {
+    if (this.currentTheme === theme) {
+      if (triggerTextureLoad) void this.requestEarthTexture(theme);
+      return;
+    }
     this.currentTheme = theme;
     const palette = THEME_PALETTES[theme];
 
     this.renderer.setClearColor(palette.background, 1);
     this.renderer.toneMappingExposure = palette.exposure;
-    this.dayMesh.visible = theme === "daylight";
-    this.nightMesh.visible = theme === "night";
+    this.syncEarthMeshVisibility();
 
     const domeBottom = this.tmpBottomColor.setHex(palette.domeBottom);
     const domeTop = this.tmpTopColor.setHex(palette.domeTop);
@@ -1786,6 +2021,8 @@ export class GlobeRenderer {
     this.planeGreyMaterial.emissiveIntensity = palette.planeGreyEmissive;
     this.planeAccentMaterial.emissiveIntensity = palette.planeAccentEmissive;
     this.shadowMaterial.opacity = palette.shadowOpacity;
+
+    if (triggerTextureLoad) void this.requestEarthTexture(theme);
   }
 
   private updateHighlight(
