@@ -52,8 +52,10 @@ const LEG_ALTITUDE_BASE = 0.04;
 const LEG_ALTITUDE_EXTRA = 0.11;
 const LEG_ALTITUDE_REFERENCE_KM = 12_000;
 
-/** Destination country is highlighted while the plane makes its final approach. */
-const DESTINATION_VISIBLE_PROGRESS = 0.85;
+/** Destination country fades in while the plane makes its final approach. */
+const DESTINATION_FADE_START = 0.72;
+const DESTINATION_FADE_END = 0.96;
+const INITIAL_STOP_HIGHLIGHT_FADE_END = 0.28;
 
 // ── Scalar helpers & easing ─────────────────────────────────────────────────
 
@@ -444,6 +446,8 @@ function emptyFrameState(timeline: TripTimeline): TimelineFrameState {
     planeBearingRad: 0,
     completedLegs: 0,
     visitedIsoNumerics: [],
+    incomingIsoNumeric: null,
+    incomingHighlightAlpha: 0,
     cumulativeDistanceKm: 0,
     activeLegDistanceKm: 0,
     stopStartTimes: [],
@@ -518,6 +522,22 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     const legIndex = isInitial ? -1 : stopIndex - 1;
     const incomingDistance = legIndex >= 0 ? (legDistancesKm[legIndex] ?? 0) : 0;
 
+    let visitedIsoNumerics: string[];
+    let incomingIsoNumeric: string | null = null;
+    let incomingHighlightAlpha = 0;
+    if (isInitial) {
+      const firstIso = stop.isoNumeric.trim();
+      if (firstIso.length > 0 && u < INITIAL_STOP_HIGHLIGHT_FADE_END) {
+        visitedIsoNumerics = [];
+        incomingIsoNumeric = firstIso;
+        incomingHighlightAlpha = smoothstep(0, INITIAL_STOP_HIGHLIGHT_FADE_END, u);
+      } else {
+        visitedIsoNumerics = collectVisited(stops, 0);
+      }
+    } else {
+      visitedIsoNumerics = collectVisited(stops, stopIndex);
+    }
+
     return {
       timeSec: t,
       totalDurationSec: total,
@@ -534,7 +554,9 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       planePosition: { lat: stop.lat, lng: stop.lng, altitude: 0 },
       planeBearingRad: parkedBearingRad(stops, stopIndex),
       completedLegs: isInitial ? 0 : stopIndex,
-      visitedIsoNumerics: collectVisited(stops, stopIndex),
+      visitedIsoNumerics,
+      incomingIsoNumeric,
+      incomingHighlightAlpha,
       cumulativeDistanceKm: prefix[stopIndex] ?? timeline.totalDistanceKm,
       activeLegDistanceKm: incomingDistance,
       stopStartTimes,
@@ -558,8 +580,9 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       STOP_CAMERA_DISTANCE + (activeSegment.peakCameraDistance - STOP_CAMERA_DISTANCE) * zoomBump;
     const altitude = peakAltitudeForLeg(activeSegment.distanceKm) * Math.sin(Math.PI * travel);
 
-    const visitedThrough =
-      u > DESTINATION_VISIBLE_PROGRESS ? activeSegment.toStopIndex : activeSegment.fromStopIndex;
+    const alreadyVisited = collectVisited(stops, activeSegment.fromStopIndex);
+    const destinationIso = to.isoNumeric.trim();
+    const isNewCountry = destinationIso.length > 0 && !alreadyVisited.includes(destinationIso);
 
     return {
       timeSec: t,
@@ -577,7 +600,11 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       planePosition: { lat: planePoint.lat, lng: planePoint.lng, altitude },
       planeBearingRad: bearingAlongLeg(from, to, travel),
       completedLegs: legIndex,
-      visitedIsoNumerics: collectVisited(stops, visitedThrough),
+      visitedIsoNumerics: alreadyVisited,
+      incomingIsoNumeric: isNewCountry ? destinationIso : null,
+      incomingHighlightAlpha: isNewCountry
+        ? smoothstep(DESTINATION_FADE_START, DESTINATION_FADE_END, u)
+        : 0,
       cumulativeDistanceKm: (prefix[legIndex] ?? 0) + activeSegment.distanceKm * travel,
       activeLegDistanceKm: activeSegment.distanceKm,
       stopStartTimes,
@@ -613,6 +640,8 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     planeBearingRad: 0,
     completedLegs: stops.length - 1,
     visitedIsoNumerics: collectVisited(stops, stops.length - 1),
+    incomingIsoNumeric: null,
+    incomingHighlightAlpha: 0,
     cumulativeDistanceKm: timeline.totalDistanceKm,
     activeLegDistanceKm: 0,
     stopStartTimes,

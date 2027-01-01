@@ -880,6 +880,7 @@ export class GlobeRenderer {
   private highlightKey: string | null = null;
   private lastHighlightTheme: ThemeMode | null = null;
   private lastPaintedIsos: string[] = [];
+  private lastIncomingHighlightKey = "";
 
   private readonly ownedGeometries: THREE.BufferGeometry[] = [];
   private readonly ownedMaterials: THREE.Material[] = [];
@@ -895,6 +896,9 @@ export class GlobeRenderer {
   private readonly dayUniforms: DayEarthUniforms;
   private readonly sunDirection = new THREE.Vector3(0, 0, 1);
   private readonly highlightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  private readonly incomingHighlightCanvas: HTMLCanvasElement;
+  private readonly incomingHighlightTexture: THREE.CanvasTexture;
+  private readonly incomingHighlightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private readonly atmosphere: AtmosphereRig;
   private readonly sky: SkyRig;
   private readonly ambientLight: THREE.AmbientLight;
@@ -1098,6 +1102,33 @@ export class GlobeRenderer {
     );
     this.highlightMesh.renderOrder = 1;
     this.scene.add(this.highlightMesh);
+
+    // Incoming-country overlay sphere for GPU opacity fade-in.
+    this.incomingHighlightCanvas = document.createElement("canvas");
+    this.incomingHighlightCanvas.width = hdHighlight ? HIGHLIGHT_WIDTH : HIGHLIGHT_PREVIEW_WIDTH;
+    this.incomingHighlightCanvas.height = hdHighlight ? HIGHLIGHT_HEIGHT : HIGHLIGHT_PREVIEW_HEIGHT;
+    this.incomingHighlightTexture = this.trackTexture(
+      new THREE.CanvasTexture(this.incomingHighlightCanvas),
+    );
+    this.incomingHighlightTexture.colorSpace = THREE.SRGBColorSpace;
+    this.incomingHighlightTexture.anisotropy = maxAnisotropy;
+    const incomingHighlightMaterial = this.trackMaterial(
+      new THREE.MeshBasicMaterial({
+        map: this.incomingHighlightTexture,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        toneMapped: false,
+        side: THREE.FrontSide,
+      }),
+    );
+    this.incomingHighlightMesh = new THREE.Mesh(
+      this.trackGeometry(new THREE.SphereGeometry(HIGHLIGHT_RADIUS + 0.0003, 96, 64)),
+      incomingHighlightMaterial,
+    );
+    this.incomingHighlightMesh.renderOrder = 1;
+    this.incomingHighlightMesh.visible = false;
+    this.scene.add(this.incomingHighlightMesh);
 
     // Atmosphere shells.
     const atmosphereRange = Math.sqrt(1 - (1 / ATMOSPHERE_RADIUS) ** 2);
@@ -1371,7 +1402,12 @@ export class GlobeRenderer {
     const { stops, frame, theme } = params;
 
     this.applyTheme(theme);
-    this.updateHighlight(frame.visitedIsoNumerics, theme);
+    this.updateHighlight(
+      frame.visitedIsoNumerics,
+      frame.incomingIsoNumeric,
+      frame.incomingHighlightAlpha,
+      theme,
+    );
     this.rebuildStops(stops);
     this.updateCamera(frame);
     this.updateSky(frame);
@@ -1701,34 +1737,55 @@ export class GlobeRenderer {
     this.shadowMaterial.opacity = palette.shadowOpacity;
   }
 
-  private updateHighlight(visitedIsoNumerics: readonly string[], theme: ThemeMode): void {
+  private updateHighlight(
+    visitedIsoNumerics: readonly string[],
+    incomingIsoNumeric: string | null,
+    incomingHighlightAlpha: number,
+    theme: ThemeMode,
+  ): void {
     const key = `${visitedIsoNumerics.join(",")}:${theme}`;
-    if (key === this.highlightKey) return;
-    this.highlightKey = key;
+    if (key !== this.highlightKey) {
+      this.highlightKey = key;
 
-    const previous = this.lastPaintedIsos;
-    let addedIsos: readonly string[] | null = null;
-    if (theme === this.lastHighlightTheme && visitedIsoNumerics.length > previous.length) {
-      let sharesPrefix = true;
-      for (let i = 0; i < previous.length; i++) {
-        if (visitedIsoNumerics[i] !== previous[i]) {
-          sharesPrefix = false;
-          break;
+      const previous = this.lastPaintedIsos;
+      let addedIsos: readonly string[] | null = null;
+      if (theme === this.lastHighlightTheme && visitedIsoNumerics.length > previous.length) {
+        let sharesPrefix = true;
+        for (let i = 0; i < previous.length; i++) {
+          if (visitedIsoNumerics[i] !== previous[i]) {
+            sharesPrefix = false;
+            break;
+          }
         }
+        if (sharesPrefix) addedIsos = visitedIsoNumerics.slice(previous.length);
       }
-      if (sharesPrefix) addedIsos = visitedIsoNumerics.slice(previous.length);
+
+      if (addedIsos) {
+        const ctx = this.highlightCanvas.getContext("2d");
+        if (ctx) paintCountryHighlights(ctx, this.highlightCanvas, addedIsos, theme);
+      } else {
+        drawCountryHighlight(this.highlightCanvas, visitedIsoNumerics, theme);
+      }
+
+      this.lastHighlightTheme = theme;
+      this.lastPaintedIsos = [...visitedIsoNumerics];
+      this.highlightTexture.needsUpdate = true;
     }
 
-    if (addedIsos) {
-      const ctx = this.highlightCanvas.getContext("2d");
-      if (ctx) paintCountryHighlights(ctx, this.highlightCanvas, addedIsos, theme);
+    if (incomingIsoNumeric) {
+      const incomingKey = `${incomingIsoNumeric}:${theme}`;
+      if (incomingKey !== this.lastIncomingHighlightKey) {
+        drawCountryHighlight(this.incomingHighlightCanvas, [incomingIsoNumeric], theme);
+        this.incomingHighlightTexture.needsUpdate = true;
+        this.lastIncomingHighlightKey = incomingKey;
+      }
+      const alpha = clamp(incomingHighlightAlpha, 0, 1);
+      this.incomingHighlightMesh.material.opacity = alpha;
+      this.incomingHighlightMesh.visible = alpha > 0.001;
     } else {
-      drawCountryHighlight(this.highlightCanvas, visitedIsoNumerics, theme);
+      this.incomingHighlightMesh.material.opacity = 0;
+      this.incomingHighlightMesh.visible = false;
     }
-
-    this.lastHighlightTheme = theme;
-    this.lastPaintedIsos = [...visitedIsoNumerics];
-    this.highlightTexture.needsUpdate = true;
   }
 
   private computeSurfaceBasis(

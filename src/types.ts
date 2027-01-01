@@ -154,6 +154,8 @@ export interface TimelineFrameState {
   planeBearingRad: number;
   completedLegs: number;
   visitedIsoNumerics: string[];
+  incomingIsoNumeric: string | null;
+  incomingHighlightAlpha: number;
   cumulativeDistanceKm: number;
   activeLegDistanceKm: number;
   stopStartTimes: number[];
