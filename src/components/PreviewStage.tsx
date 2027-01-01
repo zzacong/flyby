@@ -50,6 +50,9 @@ function PreviewStageComponent({
 
   const hudCanvasRef = useRef<HTMLCanvasElement>(null);
   const globeRef = useRef<GlobeRenderer | null>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const progressKnobRef = useRef<HTMLSpanElement>(null);
+  const rangeInputRef = useRef<HTMLInputElement>(null);
   const sizeRef = useRef<PreviewSize>(FALLBACK_SIZE);
   const [controller] = useState(() => new PreviewController(globeRef, hudCanvasRef));
   const [size, setSize] = useState<PreviewSize>(FALLBACK_SIZE);
@@ -76,6 +79,14 @@ function PreviewStageComponent({
       })),
     [timeline],
   );
+
+  const handleScrubberFrame = useCallback((timeSec: number, duration: number) => {
+    const ratio = duration > 0 ? Math.min(Math.max(timeSec / duration, 0), 1) : 0;
+    const progressPct = ratio * 100;
+    if (progressBarRef.current) progressBarRef.current.style.width = `${progressPct}%`;
+    if (progressKnobRef.current) progressKnobRef.current.style.left = `${progressPct}%`;
+    if (rangeInputRef.current) rangeInputRef.current.value = String(timeSec);
+  }, []);
 
   // Measure the laid-out frame so the WebGL and HUD canvases follow its exact size.
   const handleFrameRef = useCallback((element: HTMLDivElement | null) => {
@@ -153,12 +164,13 @@ function PreviewStageComponent({
           theme,
           showSafeZones,
         },
-        { playing, total, onTimeChange },
+        { playing, total, onTimeChange, onScrubberFrame: handleScrubberFrame },
       );
     },
     [
       controller,
       displayTitle,
+      handleScrubberFrame,
       onTimeChange,
       playing,
       ready,
@@ -303,15 +315,18 @@ function PreviewStageComponent({
                 className="pointer-events-none relative h-0.75 w-full rounded-full bg-[#E2E8F0]"
               >
                 <div
+                  ref={progressBarRef}
                   className="absolute inset-y-0 left-0 rounded-full bg-ink"
                   style={{ width: `${progressPct}%` }}
                 />
                 <span
+                  ref={progressKnobRef}
                   className="absolute top-1/2 size-2.75 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink shadow-[0_1px_4px_rgba(15,23,42,0.35)]"
                   style={{ left: `${progressPct}%` }}
                 />
               </div>
               <input
+                ref={rangeInputRef}
                 type="range"
                 min={0}
                 max={total > 0 ? total : 1}

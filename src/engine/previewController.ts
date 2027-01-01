@@ -25,9 +25,9 @@ export interface PreviewPlayback {
   playing: boolean;
   total: number;
   onTimeChange: Dispatch<SetStateAction<number>>;
+  onScrubberFrame?: (timeSec: number, total: number) => void;
 }
 
-const TIME_SYNC_INTERVAL_MS = 90;
 const TIME_EPSILON_SEC = 0.001;
 
 function activeStopIndexAt(timeline: TripTimeline, timeSec: number): number {
@@ -60,11 +60,11 @@ export class PreviewController {
   private playbackPlaying = false;
   private playbackTotal = 0;
   private playbackOnTimeChange: Dispatch<SetStateAction<number>> | null = null;
+  private playbackOnScrubberFrame: ((timeSec: number, total: number) => void) | null = null;
   private playbackRaf: number | null = null;
   private liveTimeSec = 0;
   private lastEmittedTimeSec: number | null = null;
   private pendingSyncTimes: number[] = [];
-  private lastSyncAt = 0;
   private lastActiveStopIndex = -1;
 
   constructor(
@@ -79,18 +79,22 @@ export class PreviewController {
     const previousView = this.view;
     this.view = view;
 
+    const nextScrubberFrame = playback.onScrubberFrame ?? null;
     const playbackChanged =
       this.playbackPlaying !== playback.playing ||
       this.playbackTotal !== playback.total ||
-      this.playbackOnTimeChange !== playback.onTimeChange;
+      this.playbackOnTimeChange !== playback.onTimeChange ||
+      this.playbackOnScrubberFrame !== nextScrubberFrame;
 
     if (playbackChanged) {
       const wasActive = this.isPlaybackActive();
       const previousOnTimeChange = this.playbackOnTimeChange;
+      const previousScrubberFrame = this.playbackOnScrubberFrame;
       const previousLiveTime = this.liveTimeSec;
       this.playbackPlaying = playback.playing;
       this.playbackTotal = playback.total;
       this.playbackOnTimeChange = playback.onTimeChange;
+      this.playbackOnScrubberFrame = nextScrubberFrame;
       this.stopPlayback();
 
       if (wasActive && !playback.playing) {
@@ -99,8 +103,9 @@ export class PreviewController {
         this.liveTimeSec = finalTime;
         this.lastEmittedTimeSec = finalTime;
         this.pendingSyncTimes.length = 0;
-        this.lastSyncAt = performance.now();
         this.lastActiveStopIndex = activeStopIndexAt(view.timeline, finalTime);
+        const scrubber = nextScrubberFrame ?? previousScrubberFrame;
+        scrubber?.(finalTime, playback.total);
         const notify = playback.onTimeChange ?? previousOnTimeChange;
         if (notify && Math.abs(view.safeTime - finalTime) > TIME_EPSILON_SEC) {
           this.recordPendingSync(finalTime);
@@ -129,7 +134,6 @@ export class PreviewController {
         this.liveTimeSec = view.safeTime;
         this.lastEmittedTimeSec = view.safeTime;
         this.pendingSyncTimes.length = 0;
-        this.lastSyncAt = performance.now();
         this.lastActiveStopIndex = activeStopIndexAt(view.timeline, view.safeTime);
         this.scheduleDraw();
         return;
@@ -147,7 +151,6 @@ export class PreviewController {
     this.liveTimeSec = view.safeTime;
     this.lastEmittedTimeSec = view.safeTime;
     this.pendingSyncTimes.length = 0;
-    this.lastSyncAt = performance.now();
     this.lastActiveStopIndex = activeStopIndexAt(view.timeline, view.safeTime);
   }
 
@@ -304,16 +307,19 @@ export class PreviewController {
       const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       const advanced = (this.liveTimeSec >= total ? 0 : this.liveTimeSec) + delta;
-      const next = advanced >= total ? 0 : advanced;
+      const wrapped = advanced >= total;
+      const next = wrapped ? 0 : advanced;
       this.liveTimeSec = next;
 
+      this.playbackOnScrubberFrame?.(next, total);
       this.draw(next);
 
       const activeStopIndex = activeStopIndexAt(view.timeline, next);
       const stopChanged = activeStopIndex !== this.lastActiveStopIndex;
-      if (stopChanged || now - this.lastSyncAt >= TIME_SYNC_INTERVAL_MS) {
+      const wholeSecondChanged =
+        Math.floor(next) !== Math.floor(this.lastEmittedTimeSec ?? -1);
+      if (stopChanged || wholeSecondChanged || wrapped) {
         this.lastActiveStopIndex = activeStopIndex;
-        this.lastSyncAt = now;
         this.lastEmittedTimeSec = next;
         this.recordPendingSync(next);
         onTimeChange(next);
