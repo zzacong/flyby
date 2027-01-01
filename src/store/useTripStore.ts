@@ -18,6 +18,7 @@ export interface TripStore {
   removeStop: (id: string) => void;
   reorderStops: (fromIndex: number, toIndex: number) => void;
   updateStopTime: (id: string, time: { month?: number; year?: number }) => void;
+  replaceStopLocation: (id: string, location: LocationOption) => void;
   setTheme: (theme: ThemeMode) => void;
   setPace: (pace: PaceMode) => void;
   setSpeedScale: (scale: number) => void;
@@ -111,6 +112,28 @@ export const useTripStore = create<TripStore>()(
             return next;
           }),
         })),
+
+      replaceStopLocation: (id, location) =>
+        set((state) => {
+          if (!state.stops.some((stop) => stop.id === id)) return state;
+          return {
+            stops: state.stops.map((stop) =>
+              stop.id === id
+                ? {
+                    ...stop,
+                    name: location.name,
+                    country: location.country,
+                    countryCode: location.countryCode,
+                    isoNumeric: location.isoNumeric,
+                    flag: location.flag,
+                    lat: location.lat,
+                    lng: location.lng,
+                    isCity: location.isCity,
+                  }
+                : stop,
+            ),
+          };
+        }),
 
       setTheme: (theme) => set({ theme }),
       setPace: (pace) => set({ pace }),

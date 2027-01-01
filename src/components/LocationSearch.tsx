@@ -5,16 +5,34 @@ import type { LocationOption } from "../types";
 
 interface LocationSearchProps {
   onSelect: (location: LocationOption) => void;
+  autoFocus?: boolean;
+  placeholder?: string;
+  onCancel?: () => void;
+  compact?: boolean;
 }
 
 const MAX_RESULTS = 7;
 
-export function LocationSearch({ onSelect }: LocationSearchProps) {
+export function LocationSearch({
+  onSelect,
+  autoFocus = false,
+  placeholder = "Add a destination — e.g. Rome, Italy",
+  onCancel,
+  compact = false,
+}: LocationSearchProps) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
+
+  const handleInputRef = useCallback(
+    (element: HTMLInputElement | null) => {
+      inputRef.current = element;
+      if (element && autoFocus) element.focus();
+    },
+    [autoFocus],
+  );
 
   const results = useMemo(() => searchLocations(query, MAX_RESULTS), [query]);
   const hasQuery = query.trim().length > 0;
@@ -99,6 +117,8 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
       } else if (query.length > 0) {
         setQuery("");
         setHighlighted(0);
+      } else {
+        onCancel?.();
       }
       return;
     }
@@ -112,19 +132,27 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
 
   return (
     <div ref={handleWrapperRef} className="relative">
-      <div className="group/add flex min-h-[60px] items-center gap-3 border-b border-line pr-1.5 pl-3 transition-colors focus-within:bg-[#FAFBFD]">
+      <div
+        className={`group/add flex items-center pr-1.5 transition-colors focus-within:bg-[#FAFBFD] ${
+          compact
+            ? "min-h-[46px] gap-2 pl-2.5"
+            : "min-h-[60px] gap-3 border-b border-line pl-3"
+        }`}
+      >
         <span
           aria-hidden
-          className="grid size-[26px] shrink-0 place-items-center rounded-full text-muted shadow-[inset_0_0_0_1.2px_#C7D1DE] transition-colors group-focus-within/add:bg-cobalt group-focus-within/add:text-white group-focus-within/add:shadow-[inset_0_0_0_1.2px_#2563EB]"
+          className={`grid shrink-0 place-items-center rounded-full text-muted shadow-[inset_0_0_0_1.2px_#C7D1DE] transition-colors group-focus-within/add:bg-cobalt group-focus-within/add:text-white group-focus-within/add:shadow-[inset_0_0_0_1.2px_#2563EB] ${
+            compact ? "size-[22px]" : "size-[26px]"
+          }`}
         >
-          <Plus className="size-[13px]" strokeWidth={2.2} />
+          <Plus className={compact ? "size-[11px]" : "size-[13px]"} strokeWidth={2.2} />
         </span>
 
         <input
-          ref={inputRef}
+          ref={handleInputRef}
           type="text"
           role="combobox"
-          aria-label="Add a destination"
+          aria-label={onCancel ? "Change destination" : "Add a destination"}
           aria-expanded={showPanel}
           aria-controls={listboxId}
           aria-autocomplete="list"
@@ -134,11 +162,13 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
           autoComplete="off"
           spellCheck={false}
           maxLength={64}
-          placeholder="Add a destination — e.g. Rome, Italy"
+          placeholder={placeholder}
           value={query}
           onChange={(event) => handleChange(event.target.value)}
           onKeyDown={handleKeyDown}
-          className="h-[58px] min-w-0 flex-1 border-0 bg-transparent p-0 text-sm font-medium text-ink outline-none placeholder:font-medium placeholder:text-[#7B8CA2] focus-visible:outline-none"
+          className={`min-w-0 flex-1 border-0 bg-transparent p-0 font-medium text-ink outline-none placeholder:font-medium placeholder:text-[#7B8CA2] focus-visible:outline-none ${
+            compact ? "h-[44px] text-[13.5px]" : "h-[58px] text-sm"
+          }`}
         />
 
         <button
@@ -147,10 +177,22 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
             if (highlightedLocation) selectLocation(highlightedLocation);
           }}
           disabled={!highlightedLocation}
-          className="h-[30px] shrink-0 rounded-lg bg-cobalt px-3 text-[12.5px] font-bold tracking-[0.005em] text-white transition-all hover:bg-cobalt-dark active:scale-[0.97] disabled:cursor-default disabled:bg-[#EFF2F7] disabled:text-[#A9B5C5] disabled:active:scale-100"
+          className={`shrink-0 rounded-lg bg-cobalt font-bold tracking-[0.005em] text-white transition-all hover:bg-cobalt-dark active:scale-[0.97] disabled:cursor-default disabled:bg-[#EFF2F7] disabled:text-[#A9B5C5] disabled:active:scale-100 ${
+            compact ? "h-[28px] px-2.5 text-xs" : "h-[30px] px-3 text-[12.5px]"
+          }`}
         >
-          Add
+          {onCancel ? "Replace" : "Add"}
         </button>
+
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-[28px] shrink-0 rounded-lg px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-[#F1F4F8] hover:text-ink"
+          >
+            Cancel
+          </button>
+        )}
       </div>
 
       {showPanel && (

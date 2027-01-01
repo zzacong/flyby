@@ -7,7 +7,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { CalendarDays, Download, GripVertical, Trash2 } from "lucide-react";
+import { ArrowLeftRight, CalendarDays, Download, GripVertical, Pencil, Trash2 } from "lucide-react";
 import { LocationSearch } from "./LocationSearch";
 import { MonthYearPopover, type StopTimeValue } from "./MonthYearPopover";
 import { useTripStore } from "../store/useTripStore";
@@ -59,6 +59,7 @@ interface StopRowProps {
   index: number;
   isActive: boolean;
   isEditing: boolean;
+  isReplacing: boolean;
   isDragging: boolean;
   dropEdge: "before" | "after" | null;
   isNew: boolean;
@@ -67,6 +68,9 @@ interface StopRowProps {
   onCloseMonth: () => void;
   onChangeTime: (id: string, time: StopTimeValue) => void;
   onRemove: (id: string) => void;
+  onStartReplace: (id: string) => void;
+  onCancelReplace: () => void;
+  onReplaceLocation: (id: string, location: LocationOption) => void;
   onDragStart: (id: string) => void;
   onDragOverRow: (id: string, after: boolean) => void;
   onDropRow: (id: string, after: boolean) => void;
@@ -80,6 +84,7 @@ function StopRow({
   index,
   isActive,
   isEditing,
+  isReplacing,
   isDragging,
   dropEdge,
   isNew,
@@ -88,6 +93,9 @@ function StopRow({
   onCloseMonth,
   onChangeTime,
   onRemove,
+  onStartReplace,
+  onCancelReplace,
+  onReplaceLocation,
   onDragStart,
   onDragOverRow,
   onDropRow,
@@ -105,7 +113,7 @@ function StopRow({
   };
 
   const handleDragStart = (event: DragEvent<HTMLLIElement>) => {
-    if (isEditing) {
+    if (isEditing || isReplacing) {
       event.preventDefault();
       return;
     }
@@ -131,6 +139,22 @@ function StopRow({
     onMoveKey(index, event.key === "ArrowUp" ? -1 : 1);
   };
 
+  if (isReplacing) {
+    return (
+      <li className="group relative border-b border-line bg-[#FAFBFD]">
+        <div className="flex w-full min-w-0 items-center">
+          <LocationSearch
+            compact
+            autoFocus
+            placeholder={`Replace ${stop.name}...`}
+            onSelect={(location) => onReplaceLocation(stop.id, location)}
+            onCancel={onCancelReplace}
+          />
+        </div>
+      </li>
+    );
+  }
+
   const rowClass = [
     "group relative flex min-h-[62px] items-center gap-0.5 border-b border-line transition-[background-color,opacity] duration-150",
     isDragging ? "bg-paper-2 opacity-35" : "hover:bg-[#FAFBFD]",
@@ -141,6 +165,10 @@ function StopRow({
   ]
     .filter(Boolean)
     .join(" ");
+
+  const actionsClass = isActive
+    ? "flex shrink-0 items-center pr-1 opacity-100"
+    : "flex shrink-0 items-center pr-1 opacity-0 transition-all duration-150 group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 max-lg:translate-x-0 max-lg:opacity-100";
 
   return (
     <li
@@ -245,7 +273,16 @@ function StopRow({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center pr-1 opacity-0 transition-all duration-150 group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:translate-x-0 group-hover:opacity-100 max-lg:translate-x-0 max-lg:opacity-100">
+      <div className={actionsClass}>
+        <button
+          type="button"
+          onClick={() => onStartReplace(stop.id)}
+          title="Change location"
+          aria-label="Change location"
+          className="grid size-7 place-items-center rounded-lg text-[#8494A8] transition-colors hover:bg-[#F1F6FF] hover:text-cobalt"
+        >
+          <ArrowLeftRight className="size-[14px]" strokeWidth={1.9} aria-hidden />
+        </button>
         <button
           type="button"
           onKeyDown={handleGripKeyDown}
@@ -288,6 +325,7 @@ function ItineraryPanelComponent({
   const removeStop = useTripStore((state) => state.removeStop);
   const reorderStops = useTripStore((state) => state.reorderStops);
   const updateStopTime = useTripStore((state) => state.updateStopTime);
+  const replaceStopLocation = useTripStore((state) => state.replaceStopLocation);
   const setTheme = useTripStore((state) => state.setTheme);
   const setPace = useTripStore((state) => state.setPace);
   const setSpeedScale = useTripStore((state) => state.setSpeedScale);
@@ -295,6 +333,7 @@ function ItineraryPanelComponent({
   const clearStops = useTripStore((state) => state.clearStops);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [replacingId, setReplacingId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
   const [newStopId, setNewStopId] = useState<string | null>(null);
@@ -316,12 +355,14 @@ function ItineraryPanelComponent({
       const stop = addStop(location);
       setNewStopId(stop.id);
       setEditingId(null);
+      setReplacingId(null);
     },
     [addStop],
   );
 
   const handleToggleMonth = useCallback((id: string) => {
     setEditingId((current) => (current === id ? null : id));
+    setReplacingId(null);
   }, []);
 
   const handleCloseMonth = useCallback(() => {
@@ -335,10 +376,30 @@ function ItineraryPanelComponent({
     [updateStopTime],
   );
 
+  const handleStartReplace = useCallback((id: string) => {
+    setReplacingId(id);
+    setEditingId((current) => (current === id ? null : current));
+  }, []);
+
+  const handleCancelReplace = useCallback(() => {
+    setReplacingId(null);
+  }, []);
+
+  const handleReplaceLocation = useCallback(
+    (id: string, location: LocationOption) => {
+      replaceStopLocation(id, location);
+      const index = stops.findIndex((stop) => stop.id === id);
+      if (index >= 0) onSelectStop(index);
+      setReplacingId(null);
+    },
+    [onSelectStop, replaceStopLocation, stops],
+  );
+
   const handleRemove = useCallback(
     (id: string) => {
       removeStop(id);
       setEditingId((current) => (current === id ? null : current));
+      setReplacingId((current) => (current === id ? null : current));
       setNewStopId((current) => (current === id ? null : current));
     },
     [removeStop],
@@ -404,12 +465,14 @@ function ItineraryPanelComponent({
   const handleLoadSample = () => {
     loadSample();
     setEditingId(null);
+    setReplacingId(null);
     setNewStopId(null);
   };
 
   const handleClear = () => {
     clearStops();
     setEditingId(null);
+    setReplacingId(null);
     setNewStopId(null);
     addInputFocusRef.current?.querySelector<HTMLInputElement>("input")?.focus();
   };
@@ -417,6 +480,7 @@ function ItineraryPanelComponent({
   const handleExportClick = () => {
     if (exporting || stopCount === 0) return;
     setEditingId(null);
+    setReplacingId(null);
     onExport();
   };
 
@@ -455,18 +519,37 @@ function ItineraryPanelComponent({
         </header>
 
         <div className="mt-8">
-          <textarea
-            rows={1}
-            maxLength={80}
-            spellCheck={false}
-            aria-label="Trip title"
-            placeholder="Untitled trip"
-            title="Click to rename your trip"
-            value={title}
-            onChange={(event) => handleTitleChange(event.target.value)}
-            onKeyDown={handleTitleKeyDown}
-            className="field-sizing-content block w-full resize-none border-0 bg-transparent p-0 font-serif text-[clamp(38px,4.4vw,56px)] leading-[1.02] font-medium tracking-[-0.024em] text-ink caret-cobalt placeholder:text-faint focus:outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-cobalt/55"
-          />
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <label
+              htmlFor="trip-video-title"
+              className="flex items-center gap-1.5 pl-0.5 text-[10.5px] font-bold tracking-[0.13em] text-muted uppercase"
+            >
+              <Pencil className="size-3" strokeWidth={2} aria-hidden />
+              Video title
+            </label>
+            <span className="text-[11px] font-medium text-faint">Shown in the video</span>
+          </div>
+
+          <div className="group/title relative -mx-2 rounded-xl border-b border-[#DDE4ED] px-2 py-1.5 transition-[background-color,border-color,box-shadow] duration-150 hover:bg-slate-50 focus-within:border-cobalt/55 focus-within:bg-slate-50 focus-within:ring-2 focus-within:ring-cobalt/15">
+            <textarea
+              id="trip-video-title"
+              rows={1}
+              maxLength={80}
+              spellCheck={false}
+              aria-label="Video title"
+              placeholder="Untitled trip"
+              title="Click to edit the video title"
+              value={title}
+              onChange={(event) => handleTitleChange(event.target.value)}
+              onKeyDown={handleTitleKeyDown}
+              className="field-sizing-content block w-full resize-none border-0 bg-transparent p-0 pr-8 font-serif text-[clamp(38px,4.4vw,56px)] leading-[1.02] font-medium tracking-[-0.024em] text-ink caret-cobalt placeholder:text-faint focus:outline-none"
+            />
+            <Pencil
+              aria-hidden
+              className="pointer-events-none absolute top-[13px] right-2.5 size-4 text-[#A9B5C5] transition-colors group-hover/title:text-[#64748B] group-focus-within/title:text-cobalt"
+              strokeWidth={1.8}
+            />
+          </div>
 
           <p
             aria-live="polite"
@@ -501,6 +584,7 @@ function ItineraryPanelComponent({
                   index={index}
                   isActive={index === activeStopIndex}
                   isEditing={editingId === stop.id}
+                  isReplacing={replacingId === stop.id}
                   isDragging={draggingId === stop.id}
                   dropEdge={
                     dropTarget && dropTarget.id === stop.id
@@ -515,6 +599,9 @@ function ItineraryPanelComponent({
                   onCloseMonth={handleCloseMonth}
                   onChangeTime={handleChangeTime}
                   onRemove={handleRemove}
+                  onStartReplace={handleStartReplace}
+                  onCancelReplace={handleCancelReplace}
+                  onReplaceLocation={handleReplaceLocation}
                   onDragStart={handleDragStart}
                   onDragOverRow={handleDragOverRow}
                   onDropRow={handleDropRow}
