@@ -1,7 +1,7 @@
 {
   "name": "flyby",
-  "private": true,
   "version": "0.1.0",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite dev --port 3000",
@@ -13,6 +13,8 @@
     "fmt": "oxfmt src"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "6.0.3",
+    "@fontsource/dm-mono": "6.0.1",
     "@tanstack/react-devtools": "0.10.17",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-router-devtools": "1.167.7",

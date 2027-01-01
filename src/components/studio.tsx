@@ -1,0 +1,491 @@
+// Shared studio infrastructure for Flyby's preview surface and itinerary editor.
+import { cn } from "cn";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+
+import { GlobeRenderer } from "@/engine/globeRenderer";
+import { PreviewController, pixelRatio, type PreviewSize } from "@/engine/previewController";
+import { useTripStore } from "@/store/useTripStore";
+import { SPEED_SCALE_MAX, SPEED_SCALE_MIN, type ThemeMode, type TripTimeline } from "@/types";
+
+export interface StudioModel {
+  timeline: TripTimeline;
+  timeSec: number;
+  setTimeSec: Dispatch<SetStateAction<number>>;
+  playing: boolean;
+  setPlaying: Dispatch<SetStateAction<boolean>>;
+  activeStopIndex: number;
+  exporting: boolean;
+  exportPercent: number;
+  onExport: () => void;
+  onCancelExport: () => void;
+  onSelectStop: (index: number) => void;
+}
+
+export function formatClock(seconds: number): string {
+  const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const minutes = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${minutes}:${secs.toString().padStart(2, "0")}`;
+}
+
+export function formatReelLength(seconds: number): string {
+  const safe = Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : 0;
+  const minutes = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return minutes > 0 ? `${minutes}:${secs.toString().padStart(2, "0")}` : `${secs}s`;
+}
+
+export function blurOnEnterOrEscape(
+  event: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>,
+): void {
+  if (event.key !== "Enter" && event.key !== "Escape") return;
+  event.preventDefault();
+  event.currentTarget.blur();
+}
+
+export function SpeedTickLabels({ className }: { className?: string }) {
+  const position = (value: number) =>
+    ((value - SPEED_SCALE_MIN) / (SPEED_SCALE_MAX - SPEED_SCALE_MIN)) * 100;
+
+  return (
+    <div
+      aria-hidden
+      className={cn("relative h-3 text-[8.5px] leading-none tabular-nums select-none", className)}
+    >
+      <span className="absolute left-0">{SPEED_SCALE_MIN}×</span>
+      <span className="absolute -translate-x-1/2" style={{ left: `${position(1)}%` }}>
+        1×
+      </span>
+      <span className="absolute -translate-x-1/2" style={{ left: `${position(2)}%` }}>
+        2×
+      </span>
+      <span className="absolute right-0">{SPEED_SCALE_MAX}×</span>
+    </div>
+  );
+}
+
+export function usePlayback(
+  model: Pick<StudioModel, "timeline" | "timeSec" | "playing" | "setPlaying" | "setTimeSec">,
+) {
+  const total = model.timeline.totalDurationSec;
+  const togglePlay = useCallback(() => {
+    if (total <= 0) return;
+    if (model.playing) {
+      model.setPlaying(false);
+      return;
+    }
+    if (model.timeSec >= total - 0.02) model.setTimeSec(0);
+    model.setPlaying(true);
+  }, [model, total]);
+  return { total, togglePlay };
+}
+
+const FALLBACK_SIZE: PreviewSize = { width: 360, height: 640 };
+
+interface PreviewSurfaceProps {
+  timeline: TripTimeline;
+  timeSec: number;
+  onTimeChange: Dispatch<SetStateAction<number>>;
+  playing: boolean;
+  displayTitle: string;
+  theme: ThemeMode;
+  showSafeZones: boolean;
+  onScrubberFrame: (timeSec: number, duration: number) => void;
+  className?: string;
+  children?: ReactNode;
+}
+
+function PreviewSurfaceComponent({
+  timeline,
+  timeSec,
+  onTimeChange,
+  playing,
+  displayTitle,
+  theme,
+  showSafeZones,
+  onScrubberFrame,
+  className,
+  children,
+}: PreviewSurfaceProps) {
+  const hudCanvasRef = useRef<HTMLCanvasElement>(null);
+  const globeRef = useRef<GlobeRenderer | null>(null);
+  const sizeRef = useRef<PreviewSize>(FALLBACK_SIZE);
+  const [controller] = useState(() => new PreviewController(globeRef, hudCanvasRef));
+  const [size, setSize] = useState<PreviewSize>(FALLBACK_SIZE);
+  const [ready, setReady] = useState(false);
+
+  const stops = timeline.stops;
+  const total = timeline.totalDurationSec;
+  const safeTime = total > 0 ? Math.min(Math.max(timeSec, 0), total) : 0;
+  const title = displayTitle.trim() || "Untitled trip";
+  const activeStopIndex = useMemo(() => {
+    if (stops.length === 0) return -1;
+    for (const segment of timeline.segments) {
+      if (safeTime >= segment.startSec + segment.durationSec) continue;
+      if (segment.kind === "stop") return segment.stopIndex;
+      if (segment.kind === "flight") return segment.toStopIndex;
+      return stops.length - 1;
+    }
+    return stops.length - 1;
+  }, [safeTime, stops.length, timeline.segments]);
+  const activeStop = activeStopIndex >= 0 ? stops[activeStopIndex] : undefined;
+  const canvasLabel = activeStop
+    ? `3D globe preview. ${theme === "daylight" ? "Daylight" : "Night"} look. Stop ${activeStopIndex + 1} of ${stops.length}: ${activeStop.name}.`
+    : "Empty 9:16 globe preview";
+
+  // Measure the laid-out frame so the WebGL and HUD canvases follow its exact size.
+  const handleFrameRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      controller.resume();
+      const measure = () => {
+        const rect = element.getBoundingClientRect();
+        const width = Math.max(1, Math.round(rect.width));
+        const height = Math.max(1, Math.round(rect.height));
+        if (sizeRef.current.width === width && sizeRef.current.height === height) return;
+        const next = { width, height };
+        sizeRef.current = next;
+        setSize(next);
+      };
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      return () => {
+        observer.disconnect();
+        controller.suspend();
+      };
+    },
+    [controller],
+  );
+
+  // Own the WebGL canvas imperatively so StrictMode remounts always get a fresh context.
+  const handleGlobeHostRef = useCallback((host: HTMLDivElement | null) => {
+    if (!host) return;
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.className = "block h-full w-full";
+    host.replaceChildren(canvas);
+
+    let renderer: GlobeRenderer;
+    try {
+      const initial = sizeRef.current;
+      renderer = new GlobeRenderer({
+        canvas,
+        width: initial.width,
+        height: initial.height,
+        pixelRatio: pixelRatio(),
+      });
+    } catch (error) {
+      console.error("Flyby: could not create the WebGL globe.", error);
+      return;
+    }
+    globeRef.current = renderer;
+
+    let cancelled = false;
+    renderer
+      .whenReady()
+      .then(() => {
+        if (!cancelled) setReady(true);
+      })
+      .catch((error: unknown) => {
+        console.error("Flyby: globe renderer failed to initialise.", error);
+      });
+
+    return () => {
+      cancelled = true;
+      if (globeRef.current === renderer) globeRef.current = null;
+      renderer.dispose();
+      canvas.remove();
+    };
+  }, []);
+
+  const handleHudCanvasRef = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      hudCanvasRef.current = canvas;
+      if (!canvas) return;
+      controller.update(
+        { ready, size, safeTime, timeline, displayTitle: title, theme, showSafeZones },
+        { playing, total, onTimeChange, onScrubberFrame },
+      );
+    },
+    [
+      controller,
+      onScrubberFrame,
+      onTimeChange,
+      playing,
+      ready,
+      safeTime,
+      showSafeZones,
+      size,
+      theme,
+      timeline,
+      title,
+      total,
+    ],
+  );
+
+  return (
+    <div
+      ref={handleFrameRef}
+      data-theme={theme}
+      className={cn("relative isolate aspect-9/16 overflow-hidden bg-[#07101f]", className)}
+    >
+      <div
+        ref={handleGlobeHostRef}
+        role="img"
+        aria-label={canvasLabel}
+        className="absolute inset-0"
+      />
+      <canvas
+        ref={handleHudCanvasRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-2 block h-full w-full"
+      />
+      {children}
+    </div>
+  );
+}
+
+export const PreviewSurface = memo(PreviewSurfaceComponent);
+
+export function useScrubberSync() {
+  const barRef = useRef<HTMLDivElement>(null);
+  const knobRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const onScrubberFrame = useCallback((timeSec: number, duration: number) => {
+    const ratio = duration > 0 ? Math.min(Math.max(timeSec / duration, 0), 1) : 0;
+    const pct = ratio * 100;
+    if (barRef.current) barRef.current.style.width = `${pct}%`;
+    if (knobRef.current) knobRef.current.style.left = `${pct}%`;
+    if (inputRef.current) inputRef.current.value = String(timeSec);
+  }, []);
+
+  return { barRef, knobRef, inputRef, onScrubberFrame };
+}
+
+export function useItineraryEditor(
+  timeline: TripTimeline,
+  onSelectStop: (index: number) => void,
+  onExport: () => void,
+) {
+  const title = useTripStore((state) => state.title);
+  const stops = useTripStore((state) => state.stops);
+  const theme = useTripStore((state) => state.theme);
+  const speedScale = useTripStore((state) => state.speedScale);
+  const showSafeZones = useTripStore((state) => state.showSafeZones);
+  const exportResolution = useTripStore((state) => state.exportResolution);
+  const exportFps = useTripStore((state) => state.exportFps);
+  const setTitle = useTripStore((state) => state.setTitle);
+  const addStop = useTripStore((state) => state.addStop);
+  const removeStop = useTripStore((state) => state.removeStop);
+  const reorderStops = useTripStore((state) => state.reorderStops);
+  const updateStopTime = useTripStore((state) => state.updateStopTime);
+  const replaceStopLocation = useTripStore((state) => state.replaceStopLocation);
+  const setTheme = useTripStore((state) => state.setTheme);
+  const setPace = useTripStore((state) => state.setPace);
+  const setSpeedScale = useTripStore((state) => state.setSpeedScale);
+  const setShowSafeZones = useTripStore((state) => state.setShowSafeZones);
+  const setExportResolution = useTripStore((state) => state.setExportResolution);
+  const setExportFps = useTripStore((state) => state.setExportFps);
+  const loadSample = useTripStore((state) => state.loadSample);
+  const clearStops = useTripStore((state) => state.clearStops);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
+  const [newStopId, setNewStopId] = useState<string | null>(null);
+  const addInputElementRef = useRef<HTMLElement | null>(null);
+  // Callback ref accepts either the manifest wrapper (A) or the filmstrip list (B).
+  const addInputFocusRef = useCallback((element: HTMLElement | null) => {
+    addInputElementRef.current = element;
+  }, []);
+
+  const handleAdd = useCallback(
+    (location: Parameters<typeof addStop>[0]) => {
+      const stop = addStop(location);
+      setNewStopId(stop.id);
+      setEditingId(null);
+      setReplacingId(null);
+    },
+    [addStop],
+  );
+
+  const handleToggleMonth = useCallback((id: string) => {
+    setEditingId((current) => (current === id ? null : id));
+    setReplacingId(null);
+  }, []);
+
+  const handleCloseMonth = useCallback(() => {
+    setEditingId(null);
+  }, []);
+
+  const handleChangeTime = useCallback(
+    (id: string, time: { month?: number; year?: number }) => {
+      updateStopTime(id, time);
+    },
+    [updateStopTime],
+  );
+
+  const handleStartReplace = useCallback((id: string) => {
+    setReplacingId(id);
+    setEditingId((current) => (current === id ? null : current));
+  }, []);
+
+  const handleCancelReplace = useCallback(() => {
+    setReplacingId(null);
+  }, []);
+
+  const handleReplaceLocation = useCallback(
+    (id: string, location: Parameters<typeof replaceStopLocation>[1]) => {
+      replaceStopLocation(id, location);
+      const index = stops.findIndex((stop) => stop.id === id);
+      if (index >= 0) onSelectStop(index);
+      setReplacingId(null);
+    },
+    [onSelectStop, replaceStopLocation, stops],
+  );
+
+  const handleRemove = useCallback(
+    (id: string) => {
+      removeStop(id);
+      setEditingId((current) => (current === id ? null : current));
+      setReplacingId((current) => (current === id ? null : current));
+      setNewStopId((current) => (current === id ? null : current));
+    },
+    [removeStop],
+  );
+
+  const handleDragStart = useCallback((id: string) => {
+    setDraggingId(id);
+    setDropTarget(null);
+  }, []);
+
+  const handleDragOverRow = useCallback(
+    (id: string, after: boolean) => {
+      if (!draggingId || draggingId === id) {
+        setDropTarget(null);
+        return;
+      }
+      setDropTarget((current) =>
+        current && current.id === id && current.after === after ? current : { id, after },
+      );
+    },
+    [draggingId],
+  );
+
+  const handleDropRow = useCallback(
+    (targetId: string, after: boolean) => {
+      const sourceId = draggingId;
+      setDraggingId(null);
+      setDropTarget(null);
+      if (!sourceId || sourceId === targetId) return;
+
+      const from = stops.findIndex((stop) => stop.id === sourceId);
+      if (from < 0) return;
+      const remaining = stops.filter((stop) => stop.id !== sourceId);
+      let to = remaining.findIndex((stop) => stop.id === targetId);
+      if (to < 0) return;
+      if (after) to += 1;
+      if (to === from) return;
+      reorderStops(from, to);
+    },
+    [draggingId, reorderStops, stops],
+  );
+
+  const handleDragEnd = useCallback(() => {
+    setDraggingId(null);
+    setDropTarget(null);
+  }, []);
+
+  const handleMoveKey = useCallback(
+    (index: number, delta: number) => {
+      const target = index + delta;
+      if (target < 0 || target >= stops.length) return;
+      reorderStops(index, target);
+    },
+    [reorderStops, stops.length],
+  );
+
+  const handleEnterEnd = useCallback((id: string) => {
+    setNewStopId((current) => (current === id ? null : current));
+  }, []);
+
+  const handleExportClick = useCallback(() => {
+    setEditingId(null);
+    setReplacingId(null);
+    onExport();
+  }, [onExport]);
+
+  const handleLoadSample = useCallback(() => {
+    loadSample();
+    setEditingId(null);
+    setReplacingId(null);
+    setNewStopId(null);
+  }, [loadSample]);
+
+  const handleClear = useCallback(() => {
+    clearStops();
+    setEditingId(null);
+    setReplacingId(null);
+    setNewStopId(null);
+    addInputElementRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+  }, [clearStops]);
+
+  return {
+    title,
+    stops,
+    theme,
+    speedScale,
+    showSafeZones,
+    exportResolution,
+    exportFps,
+    setTitle,
+    setTheme,
+    setPace,
+    setSpeedScale,
+    setShowSafeZones,
+    setExportResolution,
+    setExportFps,
+    editingId,
+    replacingId,
+    draggingId,
+    dropTarget,
+    newStopId,
+    addInputFocusRef,
+    handleAdd,
+    handleToggleMonth,
+    handleCloseMonth,
+    handleChangeTime,
+    handleStartReplace,
+    handleCancelReplace,
+    handleReplaceLocation,
+    handleRemove,
+    handleDragStart,
+    handleDragOverRow,
+    handleDropRow,
+    handleDragEnd,
+    handleMoveKey,
+    handleEnterEnd,
+    handleExportClick,
+    handleLoadSample,
+    handleClear,
+    timeline,
+  };
+}
+
+export function focusTrigger(anchorRef: RefObject<HTMLDivElement | null>): void {
+  anchorRef.current?.querySelector<HTMLButtonElement>("[data-month-trigger]")?.focus();
+}

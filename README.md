@@ -40,7 +40,7 @@ Flyby is a client-side React + TypeScript + Three.js app built around a **determ
 1. **Timeline Engine (`src/engine/timeline.ts`)** — Pure functions (`buildTimeline`, `evaluateTimeline`) compute great-circle paths, dynamic segment durations, camera zoom-in/zoom-out poses, and airplane transforms for any timestamp `t`.
 2. **3D Globe & 2D HUD (`src/engine/globeRenderer.ts`, `src/engine/hudRenderer.ts`)** — Three.js renders the Earth, visited-country highlight texture, progressive flight tubes, and 3D airliner; a proportional 2D Canvas layer composites crisp titles, stop pills, flags, and outro stats on top.
 3. **Offline MP4 Exporter (`src/engine/videoExporter.ts`)** — Steps the exact same renderer frame-by-frame at `1080×1920` or `1440×2560`, at a selectable 30 or 60 fps (default 30 fps), so exported videos never drop frames, regardless of device speed.
-4. **Studio UI (`src/components/*`, `src/store/useTripStore.ts`)** — Editorial two-column workspace backed by Zustand with `localStorage` persistence.
+4. **Studio UI (`src/components/*`, `src/store/useTripStore.ts`)** — Poster-style workspace with a compact route editor, live reel preview, and export controls, backed by Zustand with `localStorage` persistence.
 
 ## Browser Support
 

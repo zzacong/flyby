@@ -1,8 +1,7 @@
-import { cn } from "cn";
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { ItineraryPanel } from "@/components/ItineraryPanel";
-import { PreviewStage } from "@/components/PreviewStage";
+import type { StudioModel } from "@/components/studio";
+import { TripStudio } from "@/components/TripStudio";
 import { buildTimeline } from "@/engine/timeline";
 import { downloadBlob, exportTripToMp4, type ExportProgress } from "@/engine/videoExporter";
 import { useTripStore } from "@/store/useTripStore";
@@ -142,37 +141,29 @@ export default function App() {
     abortRef.current?.abort();
   }, []);
 
+  const studio: StudioModel = {
+    timeline,
+    timeSec: safeTime,
+    setTimeSec,
+    playing,
+    setPlaying,
+    activeStopIndex,
+    exporting: exportPercent !== null,
+    exportPercent: exportPercent ?? 0,
+    onExport: handleExportClick,
+    onCancelExport: handleCancelExport,
+    onSelectStop: handleSelectStop,
+  };
+
   return (
-    <div
-      ref={handleRootRef}
-      className="min-h-dvh bg-paper font-sans text-ink lg:grid lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:items-start"
-    >
-      <ItineraryPanel
-        timeline={timeline}
-        activeStopIndex={activeStopIndex}
-        onSelectStop={handleSelectStop}
-        exporting={exportPercent !== null}
-        exportPercent={exportPercent ?? 0}
-        onExport={handleExportClick}
-        onCancelExport={handleCancelExport}
-      />
-
-      <PreviewStage
-        timeline={timeline}
-        timeSec={safeTime}
-        onTimeChange={setTimeSec}
-        playing={playing}
-        onPlayingChange={setPlaying}
-        activeStopIndex={activeStopIndex}
-      />
-
+    <div ref={handleRootRef} className="min-h-dvh">
+      <TripStudio model={studio} />
       <div
         role="status"
         aria-live="polite"
-        className={cn(
-          "pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[min(440px,calc(100vw-40px))] -translate-x-1/2 rounded-full bg-ink px-4.5 py-2.5 text-center text-[12.5px] leading-snug font-semibold text-white shadow-[0_18px_40px_-14px_rgba(15,23,42,0.55)] transition-all duration-300",
-          toast ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0",
-        )}
+        className={`pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[min(440px,calc(100vw-40px))] -translate-x-1/2 rounded-full bg-ink px-4.5 py-2.5 text-center text-[12.5px] leading-snug font-semibold text-white shadow-[0_18px_40px_-14px_rgba(15,23,42,0.55)] transition-all duration-300 ${
+          toast ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"
+        }`}
       >
         {toast ?? ""}
       </div>
