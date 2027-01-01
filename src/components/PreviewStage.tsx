@@ -8,14 +8,14 @@ import {
   type SetStateAction,
 } from "react";
 import { MapPin, Scan, Sparkles } from "lucide-react";
-import { GlobeRenderer } from "../engine/globeRenderer";
+import { GlobeRenderer } from "@/engine/globeRenderer";
 import {
   PreviewController,
   pixelRatio,
   type PreviewSize,
-} from "../engine/previewController";
-import { useTripStore } from "../store/useTripStore";
-import type { TripTimeline } from "../types";
+} from "@/engine/previewController";
+import { useTripStore } from "@/store/useTripStore";
+import type { TripTimeline } from "@/types";
 
 interface PreviewStageProps {
   timeline: TripTimeline;
@@ -53,13 +53,9 @@ function PreviewStageComponent({
   const hudCanvasRef = useRef<HTMLCanvasElement>(null);
   const globeRef = useRef<GlobeRenderer | null>(null);
   const sizeRef = useRef<PreviewSize>(FALLBACK_SIZE);
-  const controllerRef = useRef<PreviewController | null>(null);
+  const [controller] = useState(() => new PreviewController(globeRef, hudCanvasRef));
   const [size, setSize] = useState<PreviewSize>(FALLBACK_SIZE);
   const [ready, setReady] = useState(false);
-
-  const controller =
-    controllerRef.current ?? new PreviewController(globeRef, hudCanvasRef);
-  controllerRef.current = controller;
 
   const total = timeline.totalDurationSec;
   const safeTime = total > 0 ? Math.min(Math.max(timeSec, 0), total) : 0;

@@ -1,7 +1,7 @@
 import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
-import { searchLocations } from "../data/locations";
-import type { LocationOption } from "../types";
+import { searchLocations } from "@/data/locations";
+import type { LocationOption } from "@/types";
 
 interface LocationSearchProps {
   onSelect: (location: LocationOption) => void;

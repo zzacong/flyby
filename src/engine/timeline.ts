@@ -1,4 +1,4 @@
-import { clampSpeedScale } from "../types";
+import { clampSpeedScale } from "@/types";
 import type {
   LatLng,
   PaceMode,
@@ -6,7 +6,7 @@ import type {
   TimelineSegment,
   TripStop,
   TripTimeline,
-} from "../types";
+} from "@/types";
 
 export type {
   LatLng,
@@ -15,7 +15,7 @@ export type {
   TimelineSegment,
   TripStop,
   TripTimeline,
-} from "../types";
+} from "@/types";
 
 // ── Constants ───────────────────────────────────────────────────────────────
 

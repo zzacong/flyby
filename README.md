@@ -30,12 +30,12 @@ pnpm dev      # Start local Vite dev server
 pnpm build    # Type-check and build production static bundle
 pnpm preview  # Preview the production build locally
 pnpm lint     # Lint with Oxlint
-pnpm format   # Format with Oxfmt
+pnpm fmt      # Format with Oxfmt
 ```
 
 ## Architecture
 
-Flyby is a static client-side React + TypeScript + Three.js app built around a **deterministic timeline**:
+Flyby is a client-side React + TypeScript + Three.js app built around a **deterministic timeline**:
 
 1. **Timeline Engine (`src/engine/timeline.ts`)** — Pure functions (`buildTimeline`, `evaluateTimeline`) compute great-circle paths, dynamic segment durations, camera zoom-in/zoom-out poses, and airplane transforms for any timestamp `t`.
 2. **3D Globe & 2D HUD (`src/engine/globeRenderer.ts`, `src/engine/hudRenderer.ts`)** — Three.js renders the Earth, visited-country highlight texture, progressive flight tubes, and 3D airliner; a proportional 2D Canvas layer composites crisp titles, stop pills, flags, and outro stats on top.
@@ -49,4 +49,4 @@ Flyby is a static client-side React + TypeScript + Three.js app built around a *
 
 ## Deployment
 
-Because all textures, map polygons, location data, and video encoding run locally in the browser, `pnpm build` produces a self-contained static site in `dist/` that deploys to any static host (Cloudflare Pages, Vercel, Netlify, GitHub Pages).
+All textures, map polygons, location data, and video encoding run locally in the browser. `pnpm build` builds the TanStack Start app with Nitro into `.output/`, and the included `vercel.json` pins framework detection to TanStack Start. Import the repo into Vercel to deploy it, or deploy the built `.output/` directory to another Nitro-compatible host.

@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { SAMPLE_STOPS } from "../data/locations";
-import { clampSpeedScale } from "../types";
-import type { LocationOption, PaceMode, ThemeMode, TripStop } from "../types";
+import { SAMPLE_STOPS } from "@/data/locations";
+import { clampSpeedScale } from "@/types";
+import type { LocationOption, PaceMode, ThemeMode, TripStop } from "@/types";
 
 const DEFAULT_TITLE = "2026 Flights";
 

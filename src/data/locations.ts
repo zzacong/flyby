@@ -1,4 +1,4 @@
-import type { LocationOption, TripStop } from "../types";
+import type { LocationOption, TripStop } from "@/types";
 
 /**
  * Seed tuples are intentionally terse so the dataset stays easy to audit.

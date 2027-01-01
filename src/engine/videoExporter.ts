@@ -2,7 +2,7 @@ import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { GlobeRenderer } from "./globeRenderer";
 import { renderHudOverlay } from "./hudRenderer";
 import { buildTimeline, evaluateTimeline } from "./timeline";
-import type { PaceMode, ThemeMode, TripStop, TripTimeline } from "../types";
+import type { PaceMode, ThemeMode, TripStop, TripTimeline } from "@/types";
 
 export interface ExportProgress {
   stage: "preparing" | "rendering" | "finalizing";

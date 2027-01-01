@@ -2,7 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { GlobeRenderer } from "./globeRenderer";
 import { renderHudOverlay } from "./hudRenderer";
 import { evaluateTimeline } from "./timeline";
-import type { ThemeMode, TripTimeline } from "../types";
+import type { ThemeMode, TripTimeline } from "@/types";
 
 export interface PreviewSize {
   width: number;

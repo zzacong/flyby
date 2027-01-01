@@ -11,7 +11,7 @@ import { ArrowLeftRight, CalendarDays, Download, GripVertical, Pencil, Trash2 } 
 import { FlybyLogo } from "./FlybyLogo";
 import { LocationSearch } from "./LocationSearch";
 import { MonthYearPopover, type StopTimeValue } from "./MonthYearPopover";
-import { useTripStore } from "../store/useTripStore";
+import { useTripStore } from "@/store/useTripStore";
 import {
   clampSpeedScale,
   formatStopTime,
@@ -22,7 +22,7 @@ import {
   type ThemeMode,
   type TripStop,
   type TripTimeline,
-} from "../types";
+} from "@/types";
 
 interface ItineraryPanelProps {
   timeline: TripTimeline;
