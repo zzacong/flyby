@@ -19,7 +19,7 @@ The 14-second silent how-to above and a 10-second hype montage — in both 16:9 
 - **Offline Location Autocomplete**: Bundled index of 224 countries and 1,649 major world cities—instant search with zero geocoding API keys.
 - **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` or `1440×2560` H.264 `.mp4` encoding at 30 or 60 fps via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
 - **Editable Ending Title**: The trip heading is an inline-editable field; whatever you type becomes the title card on your reel's ending scene and the trip label on each stop.
-- **Local Persistence**: Trip title, stops, look, and pace auto-save to `localStorage` (`flyby-trip-v1`).
+- **Local Persistence & Shareable Links**: Trip title, stops, look, and pace auto-save to `localStorage` (`flyby-trip-v1`) and sync to the URL query string, so sharing the link prefills the same itinerary.
 
 ## Getting Started
 
