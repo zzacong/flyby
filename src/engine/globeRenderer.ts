@@ -773,7 +773,49 @@ void main() {
 }
 `;
 
+const INCOMING_HIGHLIGHT_VERTEX_SHADER = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vUnitPos;
+void main() {
+  vUv = uv;
+  vUnitPos = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const INCOMING_HIGHLIGHT_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uMap;
+uniform vec3 uOrigin;
+uniform float uProgress;
+varying vec2 vUv;
+varying vec3 vUnitPos;
+void main() {
+  vec4 tex = texture2D(uMap, vUv);
+  if (tex.a <= 0.001) discard;
+  float dist = acos(clamp(dot(normalize(vUnitPos), normalize(uOrigin)), -1.0, 1.0));
+  float radius = mix(-0.10, 0.92, uProgress);
+  float feather = 0.22;
+  float radial = 1.0 - smoothstep(radius - feather, radius + feather, dist);
+  float globalFill = smoothstep(0.62, 1.0, uProgress);
+  float mask = max(radial, globalFill) * smoothstep(0.0, 0.14, uProgress);
+  float crestDist = (dist - radius) / 0.10;
+  float crest = exp(-crestDist * crestDist)
+    * (1.0 - smoothstep(0.75, 1.0, uProgress))
+    * smoothstep(0.0, 0.15, uProgress);
+  vec3 color = tex.rgb + vec3(1.0, 0.94, 0.82) * (crest * 0.32);
+  gl_FragColor = vec4(color, tex.a * mask);
+  #include <colorspace_fragment>
+}
+`;
+
 // ── Internal rig types ──────────────────────────────────────────────────────
+
+interface IncomingHighlightUniforms {
+  [uniform: string]: THREE.IUniform;
+  uMap: THREE.IUniform<THREE.Texture>;
+  uOrigin: THREE.IUniform<THREE.Vector3>;
+  uProgress: THREE.IUniform<number>;
+}
 
 interface DayEarthUniforms {
   [uniform: string]: THREE.IUniform;
@@ -898,7 +940,8 @@ export class GlobeRenderer {
   private readonly highlightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private readonly incomingHighlightCanvas: HTMLCanvasElement;
   private readonly incomingHighlightTexture: THREE.CanvasTexture;
-  private readonly incomingHighlightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  private readonly incomingHighlightUniforms: IncomingHighlightUniforms;
+  private readonly incomingHighlightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private readonly atmosphere: AtmosphereRig;
   private readonly sky: SkyRig;
   private readonly ambientLight: THREE.AmbientLight;
@@ -1103,7 +1146,7 @@ export class GlobeRenderer {
     this.highlightMesh.renderOrder = 1;
     this.scene.add(this.highlightMesh);
 
-    // Incoming-country overlay sphere for GPU opacity fade-in.
+    // Incoming-country overlay sphere for GPU radial illumination bloom.
     this.incomingHighlightCanvas = document.createElement("canvas");
     this.incomingHighlightCanvas.width = hdHighlight ? HIGHLIGHT_WIDTH : HIGHLIGHT_PREVIEW_WIDTH;
     this.incomingHighlightCanvas.height = hdHighlight ? HIGHLIGHT_HEIGHT : HIGHLIGHT_PREVIEW_HEIGHT;
@@ -1112,11 +1155,18 @@ export class GlobeRenderer {
     );
     this.incomingHighlightTexture.colorSpace = THREE.SRGBColorSpace;
     this.incomingHighlightTexture.anisotropy = maxAnisotropy;
+    const incomingHighlightUniforms: IncomingHighlightUniforms = {
+      uMap: { value: this.incomingHighlightTexture },
+      uOrigin: { value: new THREE.Vector3(0, 1, 0) },
+      uProgress: { value: 0 },
+    };
+    this.incomingHighlightUniforms = incomingHighlightUniforms;
     const incomingHighlightMaterial = this.trackMaterial(
-      new THREE.MeshBasicMaterial({
-        map: this.incomingHighlightTexture,
+      new THREE.ShaderMaterial({
+        uniforms: incomingHighlightUniforms,
+        vertexShader: INCOMING_HIGHLIGHT_VERTEX_SHADER,
+        fragmentShader: INCOMING_HIGHLIGHT_FRAGMENT_SHADER,
         transparent: true,
-        opacity: 0,
         depthWrite: false,
         toneMapped: false,
         side: THREE.FrontSide,
@@ -1406,6 +1456,7 @@ export class GlobeRenderer {
       frame.visitedIsoNumerics,
       frame.incomingIsoNumeric,
       frame.incomingHighlightAlpha,
+      frame.incomingHighlightOrigin,
       theme,
     );
     this.rebuildStops(stops);
@@ -1741,6 +1792,7 @@ export class GlobeRenderer {
     visitedIsoNumerics: readonly string[],
     incomingIsoNumeric: string | null,
     incomingHighlightAlpha: number,
+    incomingHighlightOrigin: { lat: number; lng: number } | null,
     theme: ThemeMode,
   ): void {
     const key = `${visitedIsoNumerics.join(",")}:${theme}`;
@@ -1780,10 +1832,18 @@ export class GlobeRenderer {
         this.lastIncomingHighlightKey = incomingKey;
       }
       const alpha = clamp(incomingHighlightAlpha, 0, 1);
-      this.incomingHighlightMesh.material.opacity = alpha;
+      if (incomingHighlightOrigin) {
+        const [ox, oy, oz] = latLngToVec3(
+          incomingHighlightOrigin.lat,
+          incomingHighlightOrigin.lng,
+          1,
+        );
+        this.incomingHighlightUniforms.uOrigin.value.set(ox, oy, oz);
+      }
+      this.incomingHighlightUniforms.uProgress.value = alpha;
       this.incomingHighlightMesh.visible = alpha > 0.001;
     } else {
-      this.incomingHighlightMesh.material.opacity = 0;
+      this.incomingHighlightUniforms.uProgress.value = 0;
       this.incomingHighlightMesh.visible = false;
     }
   }

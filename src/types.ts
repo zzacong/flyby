@@ -156,6 +156,7 @@ export interface TimelineFrameState {
   visitedIsoNumerics: string[];
   incomingIsoNumeric: string | null;
   incomingHighlightAlpha: number;
+  incomingHighlightOrigin: { lat: number; lng: number } | null;
   cumulativeDistanceKm: number;
   activeLegDistanceKm: number;
   stopStartTimes: number[];

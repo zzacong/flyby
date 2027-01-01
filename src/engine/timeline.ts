@@ -52,10 +52,10 @@ const LEG_ALTITUDE_BASE = 0.04;
 const LEG_ALTITUDE_EXTRA = 0.11;
 const LEG_ALTITUDE_REFERENCE_KM = 12_000;
 
-/** Destination country fades in while the plane makes its final approach. */
-const DESTINATION_FADE_START = 0.72;
-const DESTINATION_FADE_END = 0.96;
-const INITIAL_STOP_HIGHLIGHT_FADE_END = 0.28;
+/** Destination country blooms in from the landing city during final approach. */
+const DESTINATION_FADE_START = 0.84;
+const DESTINATION_FADE_END = 0.99;
+const INITIAL_STOP_HIGHLIGHT_FADE_END = 0.18;
 
 // ── Scalar helpers & easing ─────────────────────────────────────────────────
 
@@ -448,6 +448,7 @@ function emptyFrameState(timeline: TripTimeline): TimelineFrameState {
     visitedIsoNumerics: [],
     incomingIsoNumeric: null,
     incomingHighlightAlpha: 0,
+    incomingHighlightOrigin: null,
     cumulativeDistanceKm: 0,
     activeLegDistanceKm: 0,
     stopStartTimes: [],
@@ -525,12 +526,14 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     let visitedIsoNumerics: string[];
     let incomingIsoNumeric: string | null = null;
     let incomingHighlightAlpha = 0;
+    let incomingHighlightOrigin: { lat: number; lng: number } | null = null;
     if (isInitial) {
       const firstIso = stop.isoNumeric.trim();
       if (firstIso.length > 0 && u < INITIAL_STOP_HIGHLIGHT_FADE_END) {
         visitedIsoNumerics = [];
         incomingIsoNumeric = firstIso;
-        incomingHighlightAlpha = smoothstep(0, INITIAL_STOP_HIGHLIGHT_FADE_END, u);
+        incomingHighlightAlpha = easeOutCubic(clamp(u / INITIAL_STOP_HIGHLIGHT_FADE_END, 0, 1));
+        incomingHighlightOrigin = { lat: stop.lat, lng: stop.lng };
       } else {
         visitedIsoNumerics = collectVisited(stops, 0);
       }
@@ -557,6 +560,7 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       visitedIsoNumerics,
       incomingIsoNumeric,
       incomingHighlightAlpha,
+      incomingHighlightOrigin,
       cumulativeDistanceKm: prefix[stopIndex] ?? timeline.totalDistanceKm,
       activeLegDistanceKm: incomingDistance,
       stopStartTimes,
@@ -603,8 +607,15 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       visitedIsoNumerics: alreadyVisited,
       incomingIsoNumeric: isNewCountry ? destinationIso : null,
       incomingHighlightAlpha: isNewCountry
-        ? smoothstep(DESTINATION_FADE_START, DESTINATION_FADE_END, u)
+        ? easeOutCubic(
+            clamp(
+              (u - DESTINATION_FADE_START) / (DESTINATION_FADE_END - DESTINATION_FADE_START),
+              0,
+              1,
+            ),
+          )
         : 0,
+      incomingHighlightOrigin: isNewCountry ? { lat: to.lat, lng: to.lng } : null,
       cumulativeDistanceKm: (prefix[legIndex] ?? 0) + activeSegment.distanceKm * travel,
       activeLegDistanceKm: activeSegment.distanceKm,
       stopStartTimes,
@@ -642,6 +653,7 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     visitedIsoNumerics: collectVisited(stops, stops.length - 1),
     incomingIsoNumeric: null,
     incomingHighlightAlpha: 0,
+    incomingHighlightOrigin: null,
     cumulativeDistanceKm: timeline.totalDistanceKm,
     activeLegDistanceKm: 0,
     stopStartTimes,
