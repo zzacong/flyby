@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useCallback, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
@@ -42,13 +43,10 @@ function yearOptions(selected?: number): number[] {
   return [...years].sort((a, b) => a - b);
 }
 
-const CHEVRON_INK =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2311234A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
-
 const PANEL_CLASS = "rounded-[20px] border-2 border-ink bg-cream p-3 text-ink shadow-stamp-lg";
 
 const SELECT_CLASS =
-  "h-9 w-full appearance-none rounded-xl border-2 border-ink bg-sun bg-size-[10px_10px] bg-position-[right_9px_center] bg-no-repeat px-2.5 pr-6 font-bricolage text-[12.5px] font-bold text-ink outline-none transition-colors focus-visible:bg-white";
+  "h-9 w-full appearance-none rounded-xl border-2 border-ink bg-sun px-2.5 pr-6 font-bricolage text-[12.5px] font-bold text-ink outline-none transition-colors focus-visible:bg-white";
 
 const POPOVER_WIDTH = 248;
 
@@ -186,36 +184,48 @@ export function MonthPicker({
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <select
-          ref={monthRef}
-          value={month ?? ""}
-          onChange={(event) => handleMonthChange(event.target.value)}
-          aria-label={`Month for ${stopName}`}
-          className={SELECT_CLASS}
-          style={{ backgroundImage: CHEVRON_INK }}
-        >
-          <option value="">Month</option>
-          {MONTHS.map((label, index) => (
-            <option key={label} value={index + 1}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <div className="relative">
+          <select
+            ref={monthRef}
+            value={month ?? ""}
+            onChange={(event) => handleMonthChange(event.target.value)}
+            aria-label={`Month for ${stopName}`}
+            className={SELECT_CLASS}
+          >
+            <option value="">Month</option>
+            {MONTHS.map((label, index) => (
+              <option key={label} value={index + 1}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden
+            strokeWidth={1.8}
+            className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-ink"
+          />
+        </div>
 
-        <select
-          value={year ?? ""}
-          onChange={(event) => handleYearChange(event.target.value)}
-          aria-label={`Year for ${stopName}`}
-          className={SELECT_CLASS}
-          style={{ backgroundImage: CHEVRON_INK }}
-        >
-          <option value="">Year</option>
-          {years.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
+        <div className="relative">
+          <select
+            value={year ?? ""}
+            onChange={(event) => handleYearChange(event.target.value)}
+            aria-label={`Year for ${stopName}`}
+            className={SELECT_CLASS}
+          >
+            <option value="">Year</option>
+            {years.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden
+            strokeWidth={1.8}
+            className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-ink"
+          />
+        </div>
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2">
