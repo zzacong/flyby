@@ -164,6 +164,7 @@ interface CountryFeatureCollection {
 type TopologyArgument = Parameters<typeof feature>[0];
 type TopologyObjectArgument = Parameters<typeof feature>[1];
 
+let countryFeatures: CountryFeature[] | null = null;
 let countryLookup: Map<string, CountryFeature> | null = null;
 
 function normalizeIsoNumeric(value: string | number | null | undefined): string | null {
@@ -173,24 +174,32 @@ function normalizeIsoNumeric(value: string | number | null | undefined): string 
   return raw.padStart(3, "0");
 }
 
-function getCountryFeature(isoNumeric: string): CountryFeature | undefined {
-  if (!countryLookup) {
+function getCountryFeatures(): readonly CountryFeature[] {
+  if (!countryFeatures) {
+    const features: CountryFeature[] = [];
     const map = new Map<string, CountryFeature>();
     try {
       const topology = worldCountries as unknown as TopologyArgument;
       const countries = topology.objects.countries as TopologyObjectArgument;
       const collection = feature(topology, countries) as unknown as CountryFeatureCollection;
       for (const country of collection.features) {
+        features.push(country);
         const id = normalizeIsoNumeric(country.id);
         if (id && !map.has(id)) map.set(id, country);
       }
     } catch (error) {
       console.warn("Flyby: country highlight lookup unavailable.", error);
     }
+    countryFeatures = features;
     countryLookup = map;
   }
+  return countryFeatures;
+}
+
+function getCountryFeature(isoNumeric: string): CountryFeature | undefined {
+  getCountryFeatures();
   const key = normalizeIsoNumeric(isoNumeric);
-  return key ? countryLookup.get(key) : undefined;
+  return key && countryLookup ? countryLookup.get(key) : undefined;
 }
 
 // ── Theme palette ───────────────────────────────────────────────────────────
@@ -368,6 +377,26 @@ function traceRing(
   if (started && continuous) ctx.closePath();
 }
 
+function drawCountryFeature(
+  ctx: CanvasRenderingContext2D,
+  feature: CountryFeature,
+  width: number,
+  height: number,
+): void {
+  const geometry = feature.geometry;
+  if (!geometry) return;
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  const scaleX = width / 360;
+  const scaleY = height / 180;
+
+  for (const polygon of polygons) {
+    ctx.beginPath();
+    for (const ring of polygon) traceRing(ctx, ring, scaleX, scaleY);
+    ctx.fill("evenodd");
+    ctx.stroke();
+  }
+}
+
 function paintCountryHighlights(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
@@ -377,8 +406,6 @@ function paintCountryHighlights(
   if (visitedIsoNumerics.length === 0) return;
 
   const palette = THEME_PALETTES[theme];
-  const scaleX = canvas.width / 360;
-  const scaleY = canvas.height / 180;
   const baseLineWidth = HIGHLIGHT_LINE_WIDTH * (canvas.width / HIGHLIGHT_WIDTH);
   const seen = new Set<string>();
 
@@ -392,26 +419,48 @@ function paintCountryHighlights(
     if (!key || seen.has(key)) continue;
     seen.add(key);
 
-    const geometry = getCountryFeature(key)?.geometry;
-    if (!geometry) continue;
-    const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+    const feature = getCountryFeature(key);
+    if (!feature) continue;
 
-    for (const polygon of polygons) {
-      ctx.beginPath();
-      for (const ring of polygon) traceRing(ctx, ring, scaleX, scaleY);
-      ctx.fillStyle = palette.highlightFill;
-      ctx.fill("evenodd");
+    // Two-pass strokes avoid Gaussian shadowBlur, which stalls iOS Safari CoreGraphics.
+    ctx.fillStyle = palette.highlightFill;
+    ctx.strokeStyle = palette.highlightGlow;
+    ctx.lineWidth = baseLineWidth * HIGHLIGHT_GLOW_WIDTH_MULTIPLIER;
+    drawCountryFeature(ctx, feature, canvas.width, canvas.height);
 
-      // Two-pass strokes avoid Gaussian shadowBlur, which stalls iOS Safari CoreGraphics.
-      ctx.strokeStyle = palette.highlightGlow;
-      ctx.lineWidth = baseLineWidth * HIGHLIGHT_GLOW_WIDTH_MULTIPLIER;
-      ctx.stroke();
+    ctx.fillStyle = "transparent";
+    ctx.strokeStyle = palette.highlightStroke;
+    ctx.lineWidth = baseLineWidth;
+    drawCountryFeature(ctx, feature, canvas.width, canvas.height);
+  }
+}
 
-      ctx.strokeStyle = palette.highlightStroke;
-      ctx.lineWidth = baseLineWidth;
-      ctx.stroke();
+function createLandMaskTexture(): THREE.CanvasTexture {
+  const width = 2048;
+  const height = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const country of getCountryFeatures()) {
+      drawCountryFeature(ctx, country, width, height);
     }
   }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.colorSpace = THREE.NoColorSpace;
+  return texture;
 }
 
 function drawCountryHighlight(
@@ -697,6 +746,7 @@ void main() {
 
 const NIGHT_EARTH_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uNightMap;
+uniform sampler2D uLandMask;
 uniform vec3 uSunDirection;
 uniform vec3 uOceanDeep;
 uniform vec3 uOceanShallow;
@@ -715,22 +765,21 @@ ${EARTH_OCEAN_MASK_GLSL}
 
 void main() {
   vec3 night = texture2D(uNightMap, vUv).rgb;
-  // Only the active theme's Earth texture stays resident on the GPU, so derive
-  // the night-side land/water and terrain detail from Black Marble itself.
-  vec3 day = night;
-  float dayLuma = max(dot(day, LUMA_WEIGHTS), 1e-4);
-  float ocean = earthOceanMask(day);
+  float nightLuma = max(dot(night, LUMA_WEIGHTS), 1e-4);
+  // Black Marble's unlit land is as blue as its water, so classify using the
+  // country-polygon land mask while keeping bathymetry from the texture.
+  float landMask = texture2D(uLandMask, vUv).r;
+  float ocean = 1.0 - landMask;
 
-  // Deep midnight navy-teal oceans with bathymetry streaks from the day map.
-  float bathymetry = pow(smoothstep(0.0012, 0.055, dayLuma), 0.65);
+  // Deep midnight navy-teal oceans with bathymetry streaks from the night map.
+  float bathymetry = pow(smoothstep(0.0012, 0.055, nightLuma), 0.65);
   vec3 sea = mix(uOceanDeep, uOceanShallow, bathymetry);
-  sea *= 0.9 + 0.2 * smoothstep(0.001, 0.03, dayLuma);
+  sea *= 0.9 + 0.2 * smoothstep(0.001, 0.03, nightLuma);
 
-  // Readable slate-blue land with soft terrain detail from the day map.
-  float terrain = pow(clamp(dayLuma * 1.35, 0.0, 1.0), 0.38);
+  // Unvisited continents stay a touch lighter than the midnight ocean.
+  float terrain = smoothstep(0.0, 0.09, nightLuma);
   vec3 land = mix(uLandLow, uLandHigh, terrain);
-  land += (day - vec3(dayLuma)) * 0.22;
-  land += vec3(0.01, 0.02, 0.03) * smoothstep(0.35, 0.85, dayLuma);
+  land += (night - vec3(nightLuma)) * 0.18;
 
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPosition);
@@ -856,6 +905,7 @@ interface DayEarthUniforms {
 interface NightEarthUniforms {
   [uniform: string]: THREE.IUniform;
   uNightMap: THREE.IUniform<THREE.Texture | null>;
+  uLandMask: THREE.IUniform<THREE.Texture>;
   uSunDirection: THREE.IUniform<THREE.Vector3>;
   uOceanDeep: THREE.IUniform<THREE.Color>;
   uOceanShallow: THREE.IUniform<THREE.Color>;
@@ -1115,11 +1165,12 @@ export class GlobeRenderer {
 
     const nightUniforms: NightEarthUniforms = {
       uNightMap: { value: null },
+      uLandMask: { value: this.trackTexture(createLandMaskTexture()) },
       uSunDirection: { value: this.sunDirection },
-      uOceanDeep: { value: new THREE.Color(0x071a2f) },
-      uOceanShallow: { value: new THREE.Color(0x0c2642) },
-      uLandLow: { value: new THREE.Color(0x294b69) },
-      uLandHigh: { value: new THREE.Color(0x3e688c) },
+      uOceanDeep: { value: new THREE.Color(0x061629) },
+      uOceanShallow: { value: new THREE.Color(0x0a213b) },
+      uLandLow: { value: new THREE.Color(0x162d47) },
+      uLandHigh: { value: new THREE.Color(0x214062) },
       uCityColor: { value: new THREE.Color(0xffc46b) },
       uCityCore: { value: new THREE.Color(0xfff3d4) },
       uRimColor: { value: new THREE.Color(0x2a5282) },
