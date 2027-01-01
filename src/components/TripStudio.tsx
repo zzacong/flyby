@@ -18,8 +18,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useRef, type CSSProperties, type DragEvent } from "react";
+import { memo, useRef, type CSSProperties, type DragEvent } from "react";
 
+import { useTripStore } from "@/store/useTripStore";
 import {
   clampSpeedScale,
   EXPORT_FPS_OPTIONS,
@@ -151,6 +152,129 @@ function AddDestinationSearch({ onAdd }: { onAdd: (location: LocationOption) => 
   );
 }
 
+function TitleField() {
+  const title = useTripStore((state) => state.title);
+  const setTitle = useTripStore((state) => state.setTitle);
+
+  return (
+    <>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <label
+          htmlFor="trip-video-title"
+          className="inline-flex cursor-text items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FFD43B] py-1 pr-2.5 pl-1 text-[11px] leading-none font-extrabold text-[#11234A] shadow-[2px_2px_0_#11234A] transition-colors hover:bg-[#FFE27A]"
+        >
+          <span
+            aria-hidden
+            className="grid size-4.5 place-items-center rounded-full bg-[#FF5238] text-white"
+          >
+            <Pencil className="size-2.5" strokeWidth={2.6} />
+          </span>
+          Ending title
+        </label>
+        <p
+          id="trip-video-title-hint"
+          className="text-[12px] leading-tight font-semibold text-[#11234A]/72"
+        >
+          Click to edit — this is the title on your reel&rsquo;s ending card.
+        </p>
+      </div>
+
+      <div className="studio-compact-title-wrap relative mt-3.5">
+        <span className="studio-compact-title relative inline-block max-w-full align-top text-[clamp(60px,7vw,112px)] leading-none">
+          <textarea
+            id="trip-video-title"
+            rows={1}
+            maxLength={80}
+            spellCheck={false}
+            aria-label="Video title"
+            aria-describedby="trip-video-title-hint"
+            placeholder="Untitled trip"
+            title="Click to edit the ending title"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            onKeyDown={blurOnEnterOrEscape}
+            className="studio-compact-title peer block field-sizing-content w-fit max-w-[min(11.8ch,100%)] cursor-text resize-none rounded-[20px] border-2 border-[#11234A] bg-[#FFFDF7] px-[0.1em] pt-[0.03em] pb-[0.1em] text-[clamp(60px,7vw,112px)] leading-[0.85] font-extrabold tracking-[-0.062em] text-[#11234A] caret-[#FF5238] shadow-[4px_4px_0_#11234A] transition-[background-color,box-shadow,transform] duration-150 placeholder:text-[#11234A]/25 hover:-translate-y-0.5 hover:bg-white hover:shadow-[6px_6px_0_#11234A] focus-visible:-translate-y-0.5 focus-visible:bg-white focus-visible:shadow-[6px_6px_0_#11234A] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#FF5238]"
+          />
+          <svg
+            aria-hidden
+            viewBox="0 0 420 14"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute bottom-[0.07em] left-[0.13em] h-[0.1em] w-[min(62%,420px)] text-[#FF5238]"
+          >
+            <path
+              d="M3 9.5C68 3.5 150 3 234 6.5c58 2.4 116 2.2 183-1.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="5"
+              strokeLinecap="round"
+            />
+          </svg>
+          <label
+            htmlFor="trip-video-title"
+            aria-hidden
+            className="absolute -top-2.5 -right-2.5 grid size-7 -rotate-6 cursor-text place-items-center rounded-full border-2 border-[#11234A] bg-[#FF5238] text-white shadow-[2px_2px_0_#11234A] transition-[transform,background-color,color] duration-150 peer-focus-visible:rotate-3 peer-focus-visible:bg-[#FFD43B] peer-focus-visible:text-[#11234A] hover:rotate-3"
+          >
+            <Pencil className="size-3.5" strokeWidth={2.4} aria-hidden />
+          </label>
+        </span>
+      </div>
+    </>
+  );
+}
+
+interface ReplaceStopRowProps {
+  stop: TripStop;
+  onCancelReplace: () => void;
+  onReplaceLocation: (id: string, location: LocationOption) => void;
+}
+
+function ReplaceStopRow({ stop, onCancelReplace, onReplaceLocation }: ReplaceStopRowProps) {
+  const replaceSearch = useDestinationSearch({
+    autoFocus: true,
+    onSelect: (location) => onReplaceLocation(stop.id, location),
+    onCancel: onCancelReplace,
+  });
+
+  return (
+    <li className="min-w-0">
+      <div ref={replaceSearch.setAnchorRef} className={`${ROW_FRAME} gap-1.5 pr-1 pl-2.5`}>
+        <ArrowLeftRight
+          className="size-3.5 shrink-0 text-[#11234A]/55"
+          strokeWidth={2.2}
+          aria-hidden
+        />
+        <input
+          ref={replaceSearch.inputRef}
+          type="text"
+          role="combobox"
+          aria-label="Change destination"
+          aria-expanded={replaceSearch.showPanel}
+          aria-controls={replaceSearch.listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={replaceSearch.activeOptionId}
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={64}
+          placeholder={`Replace ${stop.name}…`}
+          value={replaceSearch.query}
+          onChange={(event) => replaceSearch.handleChange(event.target.value)}
+          onKeyDown={replaceSearch.handleKeyDown}
+          className="h-7 min-w-0 flex-1 rounded-full border-2 border-[#11234A] bg-[#FFD43B] px-2.5 text-[12.5px] font-bold text-[#11234A] outline-none placeholder:text-[#11234A]/50 focus:bg-white"
+        />
+        <button
+          type="button"
+          onClick={onCancelReplace}
+          aria-label="Cancel replacing destination"
+          className="grid size-7 shrink-0 place-items-center rounded-full text-[#11234A]/55 transition-colors hover:bg-[#FFD43B] hover:text-[#11234A]"
+        >
+          <X className="size-3.5" strokeWidth={2.2} aria-hidden />
+        </button>
+        <DestinationResultsPortal search={replaceSearch} width={320} placement="top" />
+      </div>
+    </li>
+  );
+}
+
 interface StopRowProps {
   stop: TripStop;
   index: number;
@@ -169,8 +293,7 @@ interface StopRowProps {
   onStartReplace: (id: string) => void;
   onCancelReplace: () => void;
   onReplaceLocation: (id: string, location: LocationOption) => void;
-  onMoveEarlier: (index: number) => void;
-  onMoveLater: (index: number) => void;
+  onMove: (index: number, delta: -1 | 1) => void;
   onDragStart: (id: string) => void;
   onDragOverRow: (id: string, after: boolean) => void;
   onDropRow: (id: string, after: boolean) => void;
@@ -178,7 +301,7 @@ interface StopRowProps {
   onEnterEnd: (id: string) => void;
 }
 
-function StopRow({
+const StopRow = memo(function StopRow({
   stop,
   index,
   totalStops,
@@ -196,8 +319,7 @@ function StopRow({
   onStartReplace,
   onCancelReplace,
   onReplaceLocation,
-  onMoveEarlier,
-  onMoveLater,
+  onMove,
   onDragStart,
   onDragOverRow,
   onDropRow,
@@ -205,11 +327,6 @@ function StopRow({
   onEnterEnd,
 }: StopRowProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
-  const replaceSearch = useDestinationSearch({
-    autoFocus: true,
-    onSelect: (location) => onReplaceLocation(stop.id, location),
-    onCancel: onCancelReplace,
-  });
   const timeLabel = formatStopTime(stop);
   const hasTime = timeLabel.length > 0;
 
@@ -243,42 +360,11 @@ function StopRow({
 
   if (isReplacing) {
     return (
-      <li className="min-w-0">
-        <div ref={replaceSearch.setAnchorRef} className={`${ROW_FRAME} gap-1.5 pr-1 pl-2.5`}>
-          <ArrowLeftRight
-            className="size-3.5 shrink-0 text-[#11234A]/55"
-            strokeWidth={2.2}
-            aria-hidden
-          />
-          <input
-            ref={replaceSearch.inputRef}
-            type="text"
-            role="combobox"
-            aria-label="Change destination"
-            aria-expanded={replaceSearch.showPanel}
-            aria-controls={replaceSearch.listboxId}
-            aria-autocomplete="list"
-            aria-activedescendant={replaceSearch.activeOptionId}
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={64}
-            placeholder={`Replace ${stop.name}…`}
-            value={replaceSearch.query}
-            onChange={(event) => replaceSearch.handleChange(event.target.value)}
-            onKeyDown={replaceSearch.handleKeyDown}
-            className="h-7 min-w-0 flex-1 rounded-full border-2 border-[#11234A] bg-[#FFD43B] px-2.5 text-[12.5px] font-bold text-[#11234A] outline-none placeholder:text-[#11234A]/50 focus:bg-white"
-          />
-          <button
-            type="button"
-            onClick={onCancelReplace}
-            aria-label="Cancel replacing destination"
-            className="grid size-7 shrink-0 place-items-center rounded-full text-[#11234A]/55 transition-colors hover:bg-[#FFD43B] hover:text-[#11234A]"
-          >
-            <X className="size-3.5" strokeWidth={2.2} aria-hidden />
-          </button>
-          <DestinationResultsPortal search={replaceSearch} width={320} placement="top" />
-        </div>
-      </li>
+      <ReplaceStopRow
+        stop={stop}
+        onCancelReplace={onCancelReplace}
+        onReplaceLocation={onReplaceLocation}
+      />
     );
   }
 
@@ -397,7 +483,7 @@ function StopRow({
           </button>
           <button
             type="button"
-            onClick={() => onMoveEarlier(index)}
+            onClick={() => onMove(index, -1)}
             disabled={index === 0}
             title="Move earlier"
             aria-label={`Move ${stop.name} earlier`}
@@ -407,7 +493,7 @@ function StopRow({
           </button>
           <button
             type="button"
-            onClick={() => onMoveLater(index)}
+            onClick={() => onMove(index, 1)}
             disabled={index === totalStops - 1}
             title="Move later"
             aria-label={`Move ${stop.name} later`}
@@ -428,14 +514,13 @@ function StopRow({
       </div>
     </li>
   );
-}
+});
 
 export function TripStudio({ model }: { model: StudioModel }) {
   const editor = useItineraryEditor(model.timeline, model.onSelectStop, model.onExport);
   const { total, togglePlay } = usePlayback(model);
   const scrubber = useScrubberSync();
-  const { title, stops, theme, speedScale, showSafeZones, exportResolution, exportFps, timeline } =
-    editor;
+  const { stops, theme, speedScale, showSafeZones, exportResolution, exportFps, timeline } = editor;
   const activeStopIndex = model.activeStopIndex;
   const stopCount = stops.length;
   const safeTime = total > 0 ? Math.min(Math.max(model.timeSec, 0), total) : 0;
@@ -534,66 +619,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                 Been somewhere good? Make it an Instagram Reel.
               </p>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                <label
-                  htmlFor="trip-video-title"
-                  className="inline-flex cursor-text items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FFD43B] py-1 pr-2.5 pl-1 text-[11px] leading-none font-extrabold text-[#11234A] shadow-[2px_2px_0_#11234A] transition-colors hover:bg-[#FFE27A]"
-                >
-                  <span
-                    aria-hidden
-                    className="grid size-4.5 place-items-center rounded-full bg-[#FF5238] text-white"
-                  >
-                    <Pencil className="size-2.5" strokeWidth={2.6} />
-                  </span>
-                  Ending title
-                </label>
-                <p
-                  id="trip-video-title-hint"
-                  className="text-[12px] leading-tight font-semibold text-[#11234A]/72"
-                >
-                  Click to edit — this is the title on your reel&rsquo;s ending card.
-                </p>
-              </div>
-
-              <div className="studio-compact-title-wrap relative mt-3.5">
-                <span className="studio-compact-title relative inline-block max-w-full align-top text-[clamp(60px,7vw,112px)] leading-none">
-                  <textarea
-                    id="trip-video-title"
-                    rows={1}
-                    maxLength={80}
-                    spellCheck={false}
-                    aria-label="Video title"
-                    aria-describedby="trip-video-title-hint"
-                    placeholder="Untitled trip"
-                    title="Click to edit the ending title"
-                    value={title}
-                    onChange={(event) => editor.setTitle(event.target.value)}
-                    onKeyDown={blurOnEnterOrEscape}
-                    className="studio-compact-title peer block field-sizing-content w-fit max-w-[min(11.8ch,100%)] cursor-text resize-none rounded-[20px] border-2 border-[#11234A] bg-[#FFFDF7] px-[0.1em] pt-[0.03em] pb-[0.1em] text-[clamp(60px,7vw,112px)] leading-[0.85] font-extrabold tracking-[-0.062em] text-[#11234A] caret-[#FF5238] shadow-[4px_4px_0_#11234A] transition-[background-color,box-shadow,transform] duration-150 placeholder:text-[#11234A]/25 hover:-translate-y-0.5 hover:bg-white hover:shadow-[6px_6px_0_#11234A] focus-visible:-translate-y-0.5 focus-visible:bg-white focus-visible:shadow-[6px_6px_0_#11234A] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#FF5238]"
-                  />
-                  <svg
-                    aria-hidden
-                    viewBox="0 0 420 14"
-                    preserveAspectRatio="none"
-                    className="pointer-events-none absolute bottom-[0.07em] left-[0.13em] h-[0.1em] w-[min(62%,420px)] text-[#FF5238]"
-                  >
-                    <path
-                      d="M3 9.5C68 3.5 150 3 234 6.5c58 2.4 116 2.2 183-1.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  <label
-                    htmlFor="trip-video-title"
-                    aria-hidden
-                    className="absolute -top-2.5 -right-2.5 grid size-7 -rotate-6 cursor-text place-items-center rounded-full border-2 border-[#11234A] bg-[#FF5238] text-white shadow-[2px_2px_0_#11234A] transition-[transform,background-color,color] duration-150 peer-focus-visible:rotate-3 peer-focus-visible:bg-[#FFD43B] peer-focus-visible:text-[#11234A] hover:rotate-3"
-                  >
-                    <Pencil className="size-3.5" strokeWidth={2.4} aria-hidden />
-                  </label>
-                </span>
-              </div>
+              <TitleField />
 
               <div
                 aria-live="polite"
@@ -671,8 +697,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                         onStartReplace={editor.handleStartReplace}
                         onCancelReplace={editor.handleCancelReplace}
                         onReplaceLocation={editor.handleReplaceLocation}
-                        onMoveEarlier={(index) => editor.handleMoveKey(index, -1)}
-                        onMoveLater={(index) => editor.handleMoveKey(index, 1)}
+                        onMove={editor.handleMoveKey}
                         onDragStart={editor.handleDragStart}
                         onDragOverRow={editor.handleDragOverRow}
                         onDropRow={editor.handleDropRow}
@@ -961,7 +986,6 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   timeSec={safeTime}
                   onTimeChange={model.setTimeSec}
                   playing={model.playing}
-                  displayTitle={title}
                   theme={theme}
                   showSafeZones={showSafeZones}
                   onScrubberFrame={scrubber.onScrubberFrame}

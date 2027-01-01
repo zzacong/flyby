@@ -149,6 +149,16 @@ export function useDestinationSearch({
     if (event.key === "Tab") setOpen(false);
   };
 
+  const setListRef = useCallback(
+    (list: HTMLUListElement | null) => {
+      if (!list || !showPanel || activeIndex < 0) return;
+      document.getElementById(`${listboxId}-opt-${activeIndex}`)?.scrollIntoView({
+        block: "nearest",
+      });
+    },
+    [activeIndex, listboxId, showPanel],
+  );
+
   return {
     query,
     results,
@@ -164,12 +174,7 @@ export function useDestinationSearch({
     handleKeyDown,
     selectLocation,
     activeOptionId: showPanel && activeIndex >= 0 ? `${listboxId}-opt-${activeIndex}` : undefined,
-    setListRef: (list: HTMLUListElement | null) => {
-      if (!list || !showPanel || activeIndex < 0) return;
-      document.getElementById(`${listboxId}-opt-${activeIndex}`)?.scrollIntoView({
-        block: "nearest",
-      });
-    },
+    setListRef,
   };
 }
 

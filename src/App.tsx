@@ -25,15 +25,15 @@ function activeStopIndexAt(timeline: TripTimeline, timeSec: number): number {
 }
 
 export default function App() {
-  const title = useTripStore((state) => state.title);
   const stops = useTripStore((state) => state.stops);
-  const theme = useTripStore((state) => state.theme);
   const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
-  const exportResolution = useTripStore((state) => state.exportResolution);
-  const exportFps = useTripStore((state) => state.exportFps);
 
+  const timelineRef = useRef<TripTimeline | null>(null);
   const timeline = useMemo(() => buildTimeline(stops, pace, speedScale), [stops, pace, speedScale]);
+  // Latest-ref pattern keeps handlers stable; effect hooks are disallowed by lint.
+  // oxlint-disable-next-line react/refs
+  timelineRef.current = timeline;
   const total = timeline.totalDurationSec;
 
   const [timeSec, setTimeSec] = useState(0);
@@ -79,18 +79,24 @@ export default function App() {
     }, 3600);
   }, []);
 
-  const handleSelectStop = useCallback(
-    (index: number) => {
-      const start = timeline.stopStartTimes[index];
-      if (start === undefined) return;
-      setPlaying(false);
-      setTimeSec(start);
-    },
-    [timeline],
-  );
+  const handleSelectStop = useCallback((index: number) => {
+    const start = timelineRef.current?.stopStartTimes[index];
+    if (start === undefined) return;
+    setPlaying(false);
+    setTimeSec(start);
+  }, []);
 
   const handleExport = useCallback(async () => {
-    if (abortRef.current || stops.length === 0) return;
+    const {
+      title,
+      stops: latestStops,
+      theme,
+      pace: latestPace,
+      speedScale: latestSpeedScale,
+      exportResolution,
+      exportFps,
+    } = useTripStore.getState();
+    if (abortRef.current || latestStops.length === 0) return;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -106,10 +112,10 @@ export default function App() {
       const { width, height } = EXPORT_RESOLUTIONS[exportResolution];
       const result = await exportTripToMp4({
         title: title.trim() || "Untitled trip",
-        stops,
+        stops: latestStops,
         theme,
-        pace,
-        speedScale,
+        pace: latestPace,
+        speedScale: latestSpeedScale,
         width,
         height,
         fps: exportFps,
@@ -131,7 +137,7 @@ export default function App() {
       if (abortRef.current === controller) abortRef.current = null;
       setExportPercent(null);
     }
-  }, [exportFps, exportResolution, pace, showToast, speedScale, stops, theme, title]);
+  }, [showToast]);
 
   const handleExportClick = useCallback(() => {
     void handleExport();

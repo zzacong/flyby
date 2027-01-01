@@ -78,16 +78,17 @@ export function SpeedTickLabels({ className }: { className?: string }) {
 export function usePlayback(
   model: Pick<StudioModel, "timeline" | "timeSec" | "playing" | "setPlaying" | "setTimeSec">,
 ) {
+  const { playing, timeSec, setPlaying, setTimeSec } = model;
   const total = model.timeline.totalDurationSec;
   const togglePlay = useCallback(() => {
     if (total <= 0) return;
-    if (model.playing) {
-      model.setPlaying(false);
+    if (playing) {
+      setPlaying(false);
       return;
     }
-    if (model.timeSec >= total - 0.02) model.setTimeSec(0);
-    model.setPlaying(true);
-  }, [model, total]);
+    if (timeSec >= total - 0.02) setTimeSec(0);
+    setPlaying(true);
+  }, [playing, setPlaying, setTimeSec, timeSec, total]);
   return { total, togglePlay };
 }
 
@@ -98,7 +99,6 @@ interface PreviewSurfaceProps {
   timeSec: number;
   onTimeChange: Dispatch<SetStateAction<number>>;
   playing: boolean;
-  displayTitle: string;
   theme: ThemeMode;
   showSafeZones: boolean;
   onScrubberFrame: (timeSec: number, duration: number) => void;
@@ -111,13 +111,13 @@ function PreviewSurfaceComponent({
   timeSec,
   onTimeChange,
   playing,
-  displayTitle,
   theme,
   showSafeZones,
   onScrubberFrame,
   className,
   children,
 }: PreviewSurfaceProps) {
+  const storeTitle = useTripStore((state) => state.title);
   const hudCanvasRef = useRef<HTMLCanvasElement>(null);
   const globeRef = useRef<GlobeRenderer | null>(null);
   const sizeRef = useRef<PreviewSize>(FALLBACK_SIZE);
@@ -128,7 +128,7 @@ function PreviewSurfaceComponent({
   const stops = timeline.stops;
   const total = timeline.totalDurationSec;
   const safeTime = total > 0 ? Math.min(Math.max(timeSec, 0), total) : 0;
-  const title = displayTitle.trim() || "Untitled trip";
+  const title = storeTitle.trim() || "Untitled trip";
   const activeStopIndex = useMemo(() => {
     if (stops.length === 0) return -1;
     for (const segment of timeline.segments) {
@@ -280,14 +280,12 @@ export function useItineraryEditor(
   onSelectStop: (index: number) => void,
   onExport: () => void,
 ) {
-  const title = useTripStore((state) => state.title);
   const stops = useTripStore((state) => state.stops);
   const theme = useTripStore((state) => state.theme);
   const speedScale = useTripStore((state) => state.speedScale);
   const showSafeZones = useTripStore((state) => state.showSafeZones);
   const exportResolution = useTripStore((state) => state.exportResolution);
   const exportFps = useTripStore((state) => state.exportFps);
-  const setTitle = useTripStore((state) => state.setTitle);
   const addStop = useTripStore((state) => state.addStop);
   const removeStop = useTripStore((state) => state.removeStop);
   const reorderStops = useTripStore((state) => state.reorderStops);
@@ -351,11 +349,11 @@ export function useItineraryEditor(
   const handleReplaceLocation = useCallback(
     (id: string, location: Parameters<typeof replaceStopLocation>[1]) => {
       replaceStopLocation(id, location);
-      const index = stops.findIndex((stop) => stop.id === id);
+      const index = useTripStore.getState().stops.findIndex((stop) => stop.id === id);
       if (index >= 0) onSelectStop(index);
       setReplacingId(null);
     },
-    [onSelectStop, replaceStopLocation, stops],
+    [onSelectStop, replaceStopLocation],
   );
 
   const handleRemove = useCallback(
@@ -413,10 +411,11 @@ export function useItineraryEditor(
   const handleMoveKey = useCallback(
     (index: number, delta: number) => {
       const target = index + delta;
-      if (target < 0 || target >= stops.length) return;
+      const stopCount = useTripStore.getState().stops.length;
+      if (target < 0 || target >= stopCount) return;
       reorderStops(index, target);
     },
-    [reorderStops, stops.length],
+    [reorderStops],
   );
 
   const handleEnterEnd = useCallback((id: string) => {
@@ -445,14 +444,12 @@ export function useItineraryEditor(
   }, [clearStops]);
 
   return {
-    title,
     stops,
     theme,
     speedScale,
     showSafeZones,
     exportResolution,
     exportFps,
-    setTitle,
     setTheme,
     setPace,
     setSpeedScale,
