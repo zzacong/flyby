@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useRef, type RefObject } from "react";
 import { X } from "lucide-react";
 
 export interface StopTimeValue {
@@ -54,33 +54,36 @@ export function MonthYearPopover({
   onChange,
   onClose,
 }: MonthYearPopoverProps) {
-  const popoverRef = useRef<HTMLDivElement>(null);
   const monthRef = useRef<HTMLSelectElement>(null);
 
-  useEffect(() => {
-    monthRef.current?.focus();
+  const handlePopoverRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      (monthRef.current ?? element.querySelector<HTMLSelectElement>("select"))?.focus();
 
-    const handlePointerDown = (event: PointerEvent) => {
-      const anchor = anchorRef.current;
-      if (anchor && event.target instanceof Node && anchor.contains(event.target)) return;
-      onClose();
-    };
+      const handlePointerDown = (event: PointerEvent) => {
+        const anchor = anchorRef.current;
+        if (anchor && event.target instanceof Node && anchor.contains(event.target)) return;
+        onClose();
+      };
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      anchorRef.current?.querySelector<HTMLButtonElement>("[data-month-trigger]")?.focus();
-    };
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+        anchorRef.current?.querySelector<HTMLButtonElement>("[data-month-trigger]")?.focus();
+      };
 
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown, true);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [anchorRef, onClose]);
+      document.addEventListener("pointerdown", handlePointerDown, true);
+      document.addEventListener("keydown", handleKeyDown);
+      return () => {
+        document.removeEventListener("pointerdown", handlePointerDown, true);
+        document.removeEventListener("keydown", handleKeyDown);
+      };
+    },
+    [anchorRef, onClose],
+  );
 
   const years = yearOptions(year);
   const hasValue = month !== undefined || year !== undefined;
@@ -109,7 +112,7 @@ export function MonthYearPopover({
 
   return (
     <div
-      ref={popoverRef}
+      ref={handlePopoverRef}
       role="dialog"
       aria-label={`Month and year for ${stopName}`}
       className="popover-enter absolute top-full right-0 z-30 mt-2 w-[228px] origin-top-right rounded-2xl bg-white p-3 shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_18px_38px_-12px_rgba(15,23,42,0.28)]"

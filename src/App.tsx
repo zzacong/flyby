@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ItineraryPanel } from "./components/ItineraryPanel";
 import { PreviewStage } from "./components/PreviewStage";
 import { buildTimeline } from "./engine/timeline";
@@ -39,26 +39,28 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  // An empty itinerary has nothing to play; reset during render instead of in an effect.
+  if (total <= 0) {
+    if (playing) setPlaying(false);
+    if (timeSec !== 0) setTimeSec(0);
+  }
+
   const safeTime = total > 0 ? Math.min(Math.max(timeSec, 0), total) : 0;
   const activeStopIndex = useMemo(
     () => activeStopIndexAt(timeline, safeTime),
     [timeline, safeTime],
   );
 
-  // An empty itinerary has nothing to play.
-  useEffect(() => {
-    if (total > 0) return;
-    setPlaying(false);
-    setTimeSec(0);
-  }, [total]);
-
-  useEffect(
-    () => () => {
+  const handleRootRef = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    return () => {
       abortRef.current?.abort();
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    },
-    [],
-  );
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -127,7 +129,10 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-dvh bg-paper font-sans text-ink lg:grid lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:items-start">
+    <div
+      ref={handleRootRef}
+      className="min-h-dvh bg-paper font-sans text-ink lg:grid lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] lg:items-start"
+    >
       <ItineraryPanel
         timeline={timeline}
         activeStopIndex={activeStopIndex}

@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "rules": {
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react",
+            "importNames": ["useEffect", "useLayoutEffect", "useInsertionEffect"],
+            "message": "Avoid React effect hooks; prefer derived state, event handlers, or React 19 ref callback cleanups."
+          }
+        ]
+      }
+    ],
+    "eslint/no-restricted-properties": [
+      "error",
+      {
+        "object": "React",
+        "property": "useEffect",
+        "message": "Avoid React effect hooks; prefer derived state, event handlers, or React 19 ref callback cleanups."
+      },
+      {
+        "object": "React",
+        "property": "useLayoutEffect",
+        "message": "Avoid React effect hooks; prefer derived state, event handlers, or React 19 ref callback cleanups."
+      },
+      {
+        "object": "React",
+        "property": "useInsertionEffect",
+        "message": "Avoid React effect hooks; prefer derived state, event handlers, or React 19 ref callback cleanups."
+      }
+    ]
+  }
+}

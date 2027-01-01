@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
 import { searchLocations } from "../data/locations";
 import type { LocationOption } from "../types";
@@ -13,7 +13,6 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
 
@@ -22,28 +21,28 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
   const showPanel = open && hasQuery;
   const activeIndex = results.length > 0 ? Math.min(highlighted, results.length - 1) : -1;
 
-  useEffect(() => {
-    if (!showPanel) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        wrapperRef.current &&
-        event.target instanceof Node &&
-        wrapperRef.current.contains(event.target)
-      ) {
-        return;
-      }
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", handlePointerDown, true);
-    return () => document.removeEventListener("pointerdown", handlePointerDown, true);
-  }, [showPanel]);
+  const handleWrapperRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element || !showPanel) return;
+      const handlePointerDown = (event: PointerEvent) => {
+        if (event.target instanceof Node && element.contains(event.target)) return;
+        setOpen(false);
+      };
+      document.addEventListener("pointerdown", handlePointerDown, true);
+      return () => document.removeEventListener("pointerdown", handlePointerDown, true);
+    },
+    [showPanel],
+  );
 
-  useEffect(() => {
-    if (!showPanel || activeIndex < 0) return;
-    document
-      .getElementById(`${listboxId}-opt-${activeIndex}`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [showPanel, activeIndex, listboxId]);
+  const handleListRef = useCallback(
+    (list: HTMLUListElement | null) => {
+      if (!list || !showPanel || activeIndex < 0) return;
+      document
+        .getElementById(`${listboxId}-opt-${activeIndex}`)
+        ?.scrollIntoView({ block: "nearest" });
+    },
+    [showPanel, activeIndex, listboxId],
+  );
 
   const selectLocation = (location: LocationOption) => {
     onSelect(location);
@@ -112,7 +111,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
   const highlightedLocation = results[activeIndex] ?? results[0];
 
   return (
-    <div ref={wrapperRef} className="relative">
+    <div ref={handleWrapperRef} className="relative">
       <div className="group/add flex min-h-[60px] items-center gap-3 border-b border-line pr-1.5 pl-3 transition-colors focus-within:bg-[#FAFBFD]">
         <span
           aria-hidden
@@ -158,6 +157,7 @@ export function LocationSearch({ onSelect }: LocationSearchProps) {
         <div className="popover-enter absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_20px_42px_-14px_rgba(15,23,42,0.3)]">
           {results.length > 0 ? (
             <ul
+              ref={handleListRef}
               id={listboxId}
               role="listbox"
               aria-label="Destination suggestions"

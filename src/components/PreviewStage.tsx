@@ -1,6 +1,6 @@
 import {
   memo,
-  useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -9,8 +9,11 @@ import {
 } from "react";
 import { MapPin, Scan, Sparkles } from "lucide-react";
 import { GlobeRenderer } from "../engine/globeRenderer";
-import { renderHudOverlay } from "../engine/hudRenderer";
-import { evaluateTimeline } from "../engine/timeline";
+import {
+  PreviewController,
+  pixelRatio,
+  type PreviewSize,
+} from "../engine/previewController";
 import { useTripStore } from "../store/useTripStore";
 import type { TripTimeline } from "../types";
 
@@ -23,16 +26,7 @@ interface PreviewStageProps {
   activeStopIndex: number;
 }
 
-interface FrameSize {
-  width: number;
-  height: number;
-}
-
-const FALLBACK_SIZE: FrameSize = { width: 360, height: 640 };
-
-function pixelRatio(): number {
-  return Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-}
+const FALLBACK_SIZE: PreviewSize = { width: 360, height: 640 };
 
 function formatTime(seconds: number): string {
   const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -56,15 +50,16 @@ function PreviewStageComponent({
   const setShowSafeZones = useTripStore((state) => state.setShowSafeZones);
   const loadSample = useTripStore((state) => state.loadSample);
 
-  const frameRef = useRef<HTMLDivElement>(null);
-  const globeHostRef = useRef<HTMLDivElement>(null);
   const hudCanvasRef = useRef<HTMLCanvasElement>(null);
   const globeRef = useRef<GlobeRenderer | null>(null);
-  const sizeRef = useRef<FrameSize>(FALLBACK_SIZE);
-  const lastDprRef = useRef<number | null>(null);
-  const renderErrorLoggedRef = useRef(false);
-  const [size, setSize] = useState<FrameSize>(FALLBACK_SIZE);
+  const sizeRef = useRef<PreviewSize>(FALLBACK_SIZE);
+  const controllerRef = useRef<PreviewController | null>(null);
+  const [size, setSize] = useState<PreviewSize>(FALLBACK_SIZE);
   const [ready, setReady] = useState(false);
+
+  const controller =
+    controllerRef.current ?? new PreviewController(globeRef, hudCanvasRef);
+  controllerRef.current = controller;
 
   const total = timeline.totalDurationSec;
   const safeTime = total > 0 ? Math.min(Math.max(timeSec, 0), total) : 0;
@@ -89,16 +84,15 @@ function PreviewStageComponent({
   );
 
   // Measure the laid-out frame so the WebGL and HUD canvases follow its exact size.
-  useEffect(() => {
-    const element = frameRef.current;
+  const handleFrameRef = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
 
     const measure = () => {
       const rect = element.getBoundingClientRect();
       const width = Math.max(1, Math.round(rect.width));
       const height = Math.max(1, Math.round(rect.height));
-      const next = { width, height };
       if (sizeRef.current.width === width && sizeRef.current.height === height) return;
+      const next = { width, height };
       sizeRef.current = next;
       setSize(next);
     };
@@ -110,8 +104,7 @@ function PreviewStageComponent({
   }, []);
 
   // Own the WebGL canvas imperatively so StrictMode remounts always get a fresh context.
-  useEffect(() => {
-    const host = globeHostRef.current;
+  const handleGlobeHostRef = useCallback((host: HTMLDivElement | null) => {
     if (!host) return;
 
     const canvas = document.createElement("canvas");
@@ -152,92 +145,46 @@ function PreviewStageComponent({
     };
   }, []);
 
-  // Keep both canvases in step with the frame's CSS size.
-  useEffect(() => {
-    const dpr = pixelRatio();
-
-    const globe = globeRef.current;
-    if (globe) {
-      globe.resize(size.width, size.height, dpr);
-      lastDprRef.current = dpr;
-    }
-
-    const hudCanvas = hudCanvasRef.current;
-    if (hudCanvas) {
-      const nextWidth = Math.max(1, Math.round(size.width * dpr));
-      const nextHeight = Math.max(1, Math.round(size.height * dpr));
-      if (hudCanvas.width !== nextWidth) hudCanvas.width = nextWidth;
-      if (hudCanvas.height !== nextHeight) hudCanvas.height = nextHeight;
-    }
-  }, [size, ready]);
-
-  // Draw the current frame. HUD safe zones are preview-only; export never receives them.
-  useEffect(() => {
-    if (!ready) return;
-    const globe = globeRef.current;
-    const hudCanvas = hudCanvasRef.current;
-    if (!globe || !hudCanvas) return;
-
-    const ctx = hudCanvas.getContext("2d");
-    if (!ctx) return;
-
-    const dpr = pixelRatio();
-    if (lastDprRef.current !== dpr) {
-      globe.resize(size.width, size.height, dpr);
-      lastDprRef.current = dpr;
-    }
-    const nextWidth = Math.max(1, Math.round(size.width * dpr));
-    const nextHeight = Math.max(1, Math.round(size.height * dpr));
-    if (hudCanvas.width !== nextWidth) hudCanvas.width = nextWidth;
-    if (hudCanvas.height !== nextHeight) hudCanvas.height = nextHeight;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    if (timeline.stops.length === 0) return;
-
-    const frame = evaluateTimeline(timeline, safeTime);
-
-    try {
-      globe.render({ stops: timeline.stops, frame, theme });
-      renderErrorLoggedRef.current = false;
-    } catch (error) {
-      if (!renderErrorLoggedRef.current) {
-        renderErrorLoggedRef.current = true;
-        console.error("Flyby preview: globe render failed.", error);
-      }
-    }
-
-    renderHudOverlay(ctx, size.width, size.height, {
-      title: displayTitle,
-      stops: timeline.stops,
-      frame,
-      theme,
-      projectToScreen: (lat, lng, altitude) => globe.projectToScreen(lat, lng, altitude),
+  const handleHudCanvasRef = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      hudCanvasRef.current = canvas;
+      if (!canvas) return;
+      controller.update(
+        {
+          ready,
+          size,
+          safeTime,
+          timeline,
+          displayTitle,
+          theme,
+          showSafeZones,
+        },
+        { playing, total, onTimeChange },
+      );
+    },
+    [
+      controller,
+      displayTitle,
+      onTimeChange,
+      playing,
+      ready,
+      safeTime,
       showSafeZones,
-    });
-  }, [ready, size, safeTime, timeline, displayTitle, theme, showSafeZones]);
+      size,
+      theme,
+      timeline,
+      total,
+    ],
+  );
 
-  // Smooth playback loop; wraps back to the start once the reel ends.
-  useEffect(() => {
-    if (!playing || total <= 0) return;
-
-    let rafId = 0;
-    let last = performance.now();
-
-    const tick = (now: number) => {
-      const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
-      last = now;
-      onTimeChange((previous) => {
-        const next = (previous >= total ? 0 : previous) + delta;
-        return next >= total ? 0 : next;
-      });
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [playing, total, onTimeChange]);
+  const handleStageRef = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) return;
+      controller.resume();
+      return () => controller.suspend();
+    },
+    [controller],
+  );
 
   const handleTogglePlay = () => {
     if (total <= 0) return;
@@ -262,6 +209,7 @@ function PreviewStageComponent({
 
   return (
     <aside
+      ref={handleStageRef}
       aria-label="Live 9:16 preview"
       className="relative flex flex-col overflow-hidden border-t border-slate-900/6 bg-[radial-gradient(120%_88%_at_50%_0%,#F6F8FB_0%,#EEF2F7_46%,#E5EAF2_100%)] lg:sticky lg:top-0 lg:h-dvh lg:border-t-0 lg:border-l"
     >
@@ -277,18 +225,18 @@ function PreviewStageComponent({
 
       <div className="relative z-[1] flex w-full flex-1 flex-col items-center justify-center gap-[18px] px-5 pt-[70px] pb-20 lg:px-6 lg:pt-0 lg:pb-0">
         <div
-          ref={frameRef}
+          ref={handleFrameRef}
           data-theme={theme}
           className="isolate relative aspect-[9/16] w-[min(max(calc((100dvh_-_190px)*0.5625),200px),82%,400px)] overflow-hidden rounded-[28px] bg-[#0F172A] shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_2px_4px_rgba(15,23,42,0.05),0_18px_32px_-12px_rgba(15,23,42,0.18),0_52px_92px_-30px_rgba(15,23,42,0.4)] [transform:translateZ(0)] max-lg:w-[min(86vw,340px)]"
         >
           <div
-            ref={globeHostRef}
+            ref={handleGlobeHostRef}
             role="img"
             aria-label={canvasLabel}
             className="absolute inset-0"
           />
           <canvas
-            ref={hudCanvasRef}
+            ref={handleHudCanvasRef}
             aria-hidden
             className="pointer-events-none absolute inset-0 z-[2] block h-full w-full"
           />
