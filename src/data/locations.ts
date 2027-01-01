@@ -2187,6 +2187,49 @@ export function locationIdForStop(stop: TripStop): string | undefined {
   return match?.id;
 }
 
+const LOCATIONS_BY_NAME = new Map<string, LocationOption[]>();
+const CITIES_BY_NAME_AND_COUNTRY = new Map<string, LocationOption[]>();
+
+function addToLocationIndex(
+  index: Map<string, LocationOption[]>,
+  key: string,
+  location: LocationOption,
+): void {
+  if (!key) return;
+  const existing = index.get(key);
+  if (!existing) {
+    index.set(key, [location]);
+    return;
+  }
+  if (!existing.includes(location)) existing.push(location);
+}
+
+for (const location of LOCATIONS) {
+  const nameKeys = new Set<string>([normalizeSearchText(location.name)]);
+  for (const alias of location.aliases ?? []) nameKeys.add(normalizeSearchText(alias));
+  nameKeys.delete("");
+
+  const countryKeys = new Set<string>();
+  if (location.isCity) {
+    countryKeys.add(normalizeSearchText(location.country));
+    countryKeys.add(location.countryCode.toLowerCase());
+    countryKeys.add(location.isoNumeric);
+    for (const alias of COUNTRY_BY_CODE.get(location.countryCode)?.aliases ?? []) {
+      countryKeys.add(normalizeSearchText(alias));
+    }
+    countryKeys.delete("");
+  }
+
+  for (const nameKey of nameKeys) {
+    addToLocationIndex(LOCATIONS_BY_NAME, nameKey, location);
+    if (location.isCity) {
+      for (const countryKey of countryKeys) {
+        addToLocationIndex(CITIES_BY_NAME_AND_COUNTRY, `${nameKey}|${countryKey}`, location);
+      }
+    }
+  }
+}
+
 interface SearchEntry {
   location: LocationOption;
   index: number;
@@ -2365,6 +2408,92 @@ export function searchLocations(query: string, limit = 8): LocationOption[] {
       : zhName;
     return { ...option, name: zhName, country: zhCountry };
   });
+}
+
+export type PlaceResolution =
+  | { kind: "match"; location: LocationOption }
+  | { kind: "ambiguous"; candidates: readonly LocationOption[] }
+  | { kind: "unknown"; suggestions: readonly LocationOption[] };
+
+export function displayPlace(
+  location: Pick<LocationOption, "name" | "country" | "isCity">,
+): string {
+  return location.isCity ? `${location.name}, ${location.country}` : location.name;
+}
+
+type PlaceDescriptor = Pick<LocationOption, "name" | "country" | "countryCode" | "isCity">;
+
+function matchesLocation(candidate: LocationOption, descriptor: PlaceDescriptor): boolean {
+  if (candidate.isCity !== descriptor.isCity) return false;
+  if (candidate.countryCode !== descriptor.countryCode) return false;
+  const name = normalizeSearchText(descriptor.name);
+  if (normalizeSearchText(candidate.name) === name) return true;
+  return (candidate.aliases ?? []).some((alias) => normalizeSearchText(alias) === name);
+}
+
+export function formatPlace(descriptor: PlaceDescriptor): string {
+  const label = displayPlace(descriptor);
+  const resolved = resolvePlace(label);
+  if (resolved.kind === "match" && matchesLocation(resolved.location, descriptor)) return label;
+  if (resolved.kind === "ambiguous") {
+    const match = resolved.candidates.find((candidate) => matchesLocation(candidate, descriptor));
+    if (match) return match.id;
+  }
+  const fallback = LOCATIONS.find((candidate) => matchesLocation(candidate, descriptor));
+  return fallback ? fallback.id : label;
+}
+
+/**
+ * Resolves an id, an exact place name/alias, or an unambiguous "City, Country"
+ * label. Loose search is only used for "did you mean" suggestions.
+ */
+export function resolvePlace(query: string): PlaceResolution {
+  const trimmed = query.trim();
+  if (trimmed.length === 0) return { kind: "unknown", suggestions: [] };
+
+  const byId = LOCATION_BY_ID.get(trimmed) ?? LOCATION_BY_ID.get(trimmed.toLowerCase());
+  if (byId) return { kind: "match", location: byId };
+
+  const comma = trimmed.lastIndexOf(",");
+  if (comma > 0) {
+    const cityPart = trimmed.slice(0, comma).trim();
+    const countryPart = trimmed.slice(comma + 1).trim();
+    const cityKey = normalizeSearchText(cityPart);
+    const countryKey = normalizeSearchText(countryPart);
+    if (cityKey && countryKey) {
+      const candidates = CITIES_BY_NAME_AND_COUNTRY.get(`${cityKey}|${countryKey}`);
+      if (candidates && candidates.length > 1) {
+        const canonical = candidates.filter(
+          (candidate) => normalizeSearchText(candidate.name) === cityKey,
+        );
+        if (canonical.length === 1 && canonical[0]) {
+          return { kind: "match", location: canonical[0] };
+        }
+        return {
+          kind: "ambiguous",
+          candidates: canonical.length > 0 ? canonical : [...candidates],
+        };
+      }
+      if (candidates && candidates.length === 1 && candidates[0]) {
+        return { kind: "match", location: candidates[0] };
+      }
+    }
+  }
+
+  const normalizedQuery = normalizeSearchText(trimmed);
+  const exact = LOCATIONS_BY_NAME.get(normalizedQuery);
+  if (exact) {
+    const canonical = exact.filter(
+      (candidate) => normalizeSearchText(candidate.name) === normalizedQuery,
+    );
+    if (canonical.length === 1 && canonical[0]) return { kind: "match", location: canonical[0] };
+    if (canonical.length > 1) return { kind: "ambiguous", candidates: canonical };
+    if (exact.length === 1 && exact[0]) return { kind: "match", location: exact[0] };
+    return { kind: "ambiguous", candidates: [...exact] };
+  }
+
+  const suggestionQuery = comma > 0 ? trimmed.slice(0, comma).trim() : trimmed;
+  return { kind: "unknown", suggestions: searchLocations(suggestionQuery, 4) };
 }
 
 function makeStop(locationId: string, time?: { month?: number; year?: number }): TripStop {

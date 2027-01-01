@@ -3,6 +3,7 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 
 import { SAMPLE_STOPS } from "@/data/locations";
 import type { TripUrlState } from "@/store/tripUrl";
+import type { ResolvedTrip } from "@/trip/spec";
 import {
   clampSpeedScale,
   createStopId,
@@ -41,6 +42,7 @@ export interface TripStore {
   setExportResolution: (resolution: ExportResolution) => void;
   setExportFps: (fps: ExportFps) => void;
   applyTripState: (trip: TripUrlState) => void;
+  applyTrip: (trip: ResolvedTrip) => void;
   loadSample: () => void;
   clearStops: () => void;
 }
@@ -180,6 +182,33 @@ export const useTripStore = create<TripStore>()(
           theme: trip.theme,
           speedScale: trip.speedScale,
           pace: paceForSpeedScale(trip.speedScale) ?? "normal",
+        }),
+
+      applyTrip: (trip) =>
+        set({
+          title: trip.title,
+          stops: trip.stops.map(({ location, month, year }) => {
+            const stop: TripStop = {
+              id: createStopId(),
+              locationId: location.id,
+              name: location.name,
+              country: location.country,
+              countryCode: location.countryCode,
+              isoNumeric: location.isoNumeric,
+              flag: location.flag,
+              lat: location.lat,
+              lng: location.lng,
+              isCity: location.isCity,
+            };
+            if (month !== undefined) stop.month = month;
+            if (year !== undefined) stop.year = year;
+            return stop;
+          }),
+          theme: trip.theme,
+          pace: trip.pace,
+          speedScale: trip.speedScale,
+          exportResolution: trip.exportResolution,
+          exportFps: trip.exportFps,
         }),
 
       loadSample: () =>

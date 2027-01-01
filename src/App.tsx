@@ -4,6 +4,7 @@ import { ExportResultSheet, type ExportedVideo } from "@/components/ExportResult
 import { InAppBrowserBanner, InAppBrowserDialog } from "@/components/InAppBrowserNotice";
 import type { StudioModel } from "@/components/studio";
 import { TripStudio } from "@/components/TripStudio";
+import { TripTransferDialog } from "@/components/TripTransferDialog";
 import { buildTimeline } from "@/engine/timeline";
 import { downloadBlob, exportTripToMp4, type ExportProgress } from "@/engine/videoExporter";
 import {
@@ -16,8 +17,14 @@ import {
 } from "@/lib/exportDelivery";
 import { startTripUrlSync } from "@/store/tripUrlSync";
 import { useTripStore } from "@/store/useTripStore";
+import { parseTripInput } from "@/trip/spec";
 
 import { EXPORT_RESOLUTIONS, type TripTimeline } from "./types";
+
+interface TransferDraft {
+  input: string;
+  issues: readonly string[];
+}
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -54,10 +61,13 @@ export default function App() {
   const [device, setDevice] = useState<DeviceInfo>({ platform: null, inAppBrowser: null });
   const [exportedVideo, setExportedVideo] = useState<ExportedVideo | null>(null);
   const [inAppDialogOpen, setInAppDialogOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferDraft, setTransferDraft] = useState<TransferDraft>({ input: "", issues: [] });
 
   const abortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const exportedUrlRef = useRef<string | null>(null);
+  const initialTripHandledRef = useRef(false);
 
   // An empty itinerary has nothing to play; reset during render instead of in an effect.
   if (total <= 0) {
@@ -70,32 +80,6 @@ export default function App() {
     () => activeStopIndexAt(timeline, safeTime),
     [timeline, safeTime],
   );
-
-  const handleRootRef = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return;
-    const info = detectDeviceInfo();
-    setDevice((current) =>
-      current.platform === info.platform && current.inAppBrowser?.name === info.inAppBrowser?.name
-        ? current
-        : info,
-    );
-    if (!useTripStore.persist.hasHydrated()) {
-      void useTripStore.persist.rehydrate();
-    }
-    const stopUrlSync = startTripUrlSync();
-    return () => {
-      stopUrlSync();
-      abortRef.current?.abort();
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = null;
-      }
-      if (exportedUrlRef.current) {
-        URL.revokeObjectURL(exportedUrlRef.current);
-        exportedUrlRef.current = null;
-      }
-    };
-  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -113,6 +97,96 @@ export default function App() {
     }
     setExportedVideo(null);
   }, []);
+
+  const handleRootRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      const info = detectDeviceInfo();
+      setDevice((current) =>
+        current.platform === info.platform && current.inAppBrowser?.name === info.inAppBrowser?.name
+          ? current
+          : info,
+      );
+      let cancelled = false;
+      let stopUrlSync: (() => void) | null = null;
+
+      void (async () => {
+        try {
+          if (!useTripStore.persist.hasHydrated()) {
+            await useTripStore.persist.rehydrate();
+          }
+        } catch {
+          // A broken localStorage draft must not stop a shared link from loading.
+        }
+        if (cancelled) return;
+
+        if (!initialTripHandledRef.current) {
+          const url = new URL(window.location.href);
+          const param = url.searchParams.get("trip");
+          if (param !== null) {
+            initialTripHandledRef.current = true;
+            const result = parseTripInput(param);
+            if (!result.ok) {
+              setTransferDraft({ input: url.toString(), issues: result.errors });
+              setTransferOpen(true);
+            } else {
+              useTripStore.getState().applyTrip(result.trip);
+              url.searchParams.delete("trip");
+              window.history.replaceState(null, "", url.toString());
+              const tripTitle = result.trip.title || "Untitled trip";
+              const warning = result.warnings[0];
+              const warningText =
+                result.warnings.length > 0 && warning
+                  ? ` (${result.warnings.length} adjustment${result.warnings.length === 1 ? "" : "s"}: ${warning})`
+                  : "";
+              showToast(`Loaded shared trip “${tripTitle}”.${warningText}`);
+            }
+          }
+        }
+        if (cancelled) return;
+        stopUrlSync = startTripUrlSync();
+      })();
+
+      return () => {
+        cancelled = true;
+        stopUrlSync?.();
+        abortRef.current?.abort();
+        if (toastTimerRef.current !== null) {
+          window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = null;
+        }
+        if (exportedUrlRef.current) {
+          URL.revokeObjectURL(exportedUrlRef.current);
+          exportedUrlRef.current = null;
+        }
+      };
+    },
+    [showToast],
+  );
+
+  const handleOpenTransfer = useCallback(() => {
+    setTransferDraft({ input: "", issues: [] });
+    setTransferOpen(true);
+  }, []);
+
+  const handleCloseTransfer = useCallback(() => {
+    setTransferOpen(false);
+  }, []);
+
+  const handleTripImported = useCallback(
+    (message: string) => {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("trip")) {
+        url.searchParams.delete("trip");
+        window.history.replaceState(null, "", url.toString());
+      }
+      setPlaying(false);
+      setTimeSec(0);
+      setTransferOpen(false);
+      showToast(message);
+    },
+    [showToast],
+  );
 
   const handleSelectStop = useCallback((index: number) => {
     const start = timelineRef.current?.stopStartTimes[index];
@@ -256,6 +330,7 @@ export default function App() {
     onExport: handleExportClick,
     onCancelExport: handleCancelExport,
     onSelectStop: handleSelectStop,
+    onOpenTransfer: handleOpenTransfer,
   };
 
   return (
@@ -271,6 +346,14 @@ export default function App() {
           onShare={handleShareExport}
           onDownload={handleDownloadExport}
           onClose={dismissExportedVideo}
+        />
+      )}
+      {transferOpen && (
+        <TripTransferDialog
+          initialInput={transferDraft.input}
+          initialIssues={transferDraft.issues}
+          onClose={handleCloseTransfer}
+          onImported={handleTripImported}
         />
       )}
       {inAppDialogOpen && device.inAppBrowser && (

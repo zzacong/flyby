@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "generate-routes": "vite build",
-    "build": "vite build && tsc --noEmit",
+    "places": "node scripts/generate-places.mjs",
+    "build": "node scripts/generate-places.mjs --check && vite build && tsc --noEmit",
     "preview": "vite preview",
     "check": "pnpm lint && pnpm build",
     "lint": "oxlint src",

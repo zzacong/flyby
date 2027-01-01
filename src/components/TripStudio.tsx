@@ -16,6 +16,7 @@ import {
   Plus,
   Route,
   Scan,
+  Share2,
   Sun,
   Trash2,
   X,
@@ -648,6 +649,17 @@ export function TripStudio({ model }: { model: StudioModel }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 text-[11.5px] font-bold">
+          <button
+            type="button"
+            onClick={model.onOpenTransfer}
+            title="Share a link, copy trip JSON, or import a trip"
+            aria-label="Share or import trip"
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs transition-all hover:-translate-y-px hover:bg-sun-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-0 active:shadow-none"
+          >
+            <Share2 className="size-3.25" strokeWidth={2.4} aria-hidden />
+            <span className="sm:hidden">Share</span>
+            <span className="hidden sm:inline">Share / import</span>
+          </button>
           <span
             role="status"
             aria-live="polite"
@@ -657,7 +669,9 @@ export function TripStudio({ model }: { model: StudioModel }) {
             <span aria-hidden className="size-1.5 rounded-full bg-success" />
             Saved locally
           </span>
-          <CopyLinkButton />
+          <span className="hidden sm:inline-flex">
+            <CopyLinkButton />
+          </span>
           <span className="hidden rounded-full border-2 border-ink bg-cream px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs sm:inline-flex">
             9:16 / {exportFps} FPS
           </span>
