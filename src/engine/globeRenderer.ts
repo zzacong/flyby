@@ -187,6 +187,7 @@ interface ThemePalette {
   background: number;
   domeTop: number;
   domeBottom: number;
+  exposure: number;
   starOpacity: number;
   atmosphereInner: number;
   atmosphereOuter: number;
@@ -198,6 +199,8 @@ interface ThemePalette {
   ambientIntensity: number;
   sunColor: number;
   sunIntensity: number;
+  earthEmissive: number;
+  earthEmissiveIntensity: number;
   arcCore: number;
   arcGlow: number;
   arcGlowOpacity: number;
@@ -226,6 +229,7 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     background: 0x040b16,
     domeTop: 0x081729,
     domeBottom: 0x02060e,
+    exposure: 1.0,
     starOpacity: 0.95,
     atmosphereInner: 0x9dc4ff,
     atmosphereOuter: 0x1e40af,
@@ -237,6 +241,8 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     ambientIntensity: 1.1,
     sunColor: 0xbcd2ff,
     sunIntensity: 0.55,
+    earthEmissive: 0x0b1a2e,
+    earthEmissiveIntensity: 0.18,
     arcCore: 0xfff3d1,
     arcGlow: 0xf59e0b,
     arcGlowOpacity: 0.72,
@@ -253,27 +259,30 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     planeGreyEmissive: 0.42,
     planeAccentEmissive: 0.95,
     shadowOpacity: 0.34,
-    highlightFill: "rgba(186, 108, 66, 0.72)",
+    highlightFill: "rgba(184, 107, 67, 0.72)",
     highlightStroke: "#F8B878",
     highlightGlow: "rgba(248, 184, 120, 0.9)",
     highlightUnderStroke: null,
     highlightShadowBlur: 9,
   },
   daylight: {
-    background: 0x0b1b32,
-    domeTop: 0x112b4d,
-    domeBottom: 0x06111f,
-    starOpacity: 0.42,
-    atmosphereInner: 0xb3e3ff,
-    atmosphereOuter: 0x1c66ea,
-    atmosphereIntensity: 1.32,
-    hazeInner: 0x60a5fa,
-    hazeOuter: 0x1d4ed8,
-    hazeIntensity: 0.26,
-    ambientColor: 0xcfe2ff,
-    ambientIntensity: 1.25,
-    sunColor: 0xfff4e2,
-    sunIntensity: 2.35,
+    background: 0x0c1f3a,
+    domeTop: 0x163663,
+    domeBottom: 0x0d2240,
+    exposure: 1.06,
+    starOpacity: 0.36,
+    atmosphereInner: 0x93c5fd,
+    atmosphereOuter: 0x60a5fa,
+    atmosphereIntensity: 1.45,
+    hazeInner: 0x93c5fd,
+    hazeOuter: 0x60a5fa,
+    hazeIntensity: 0.24,
+    ambientColor: 0xdbeafe,
+    ambientIntensity: 1.45,
+    sunColor: 0xfff6e8,
+    sunIntensity: 2.6,
+    earthEmissive: 0x0b1a2e,
+    earthEmissiveIntensity: 0.18,
     arcCore: 0xfff7e6,
     arcGlow: 0xf59e0b,
     arcGlowOpacity: 0.76,
@@ -290,10 +299,10 @@ const THEME_PALETTES: Record<ThemeMode, ThemePalette> = {
     planeGreyEmissive: 0.18,
     planeAccentEmissive: 0.7,
     shadowOpacity: 0.24,
-    highlightFill: "rgba(245, 158, 11, 0.36)",
-    highlightStroke: "#FEF3C7",
-    highlightGlow: "rgba(254, 243, 199, 0.75)",
-    highlightUnderStroke: "rgba(146, 64, 14, 0.5)",
+    highlightFill: "rgba(251, 191, 36, 0.34)",
+    highlightStroke: "#FDE68A",
+    highlightGlow: "rgba(253, 230, 138, 0.8)",
+    highlightUnderStroke: "rgba(146, 64, 14, 0.45)",
     highlightShadowBlur: 8,
   },
 };
@@ -575,6 +584,152 @@ void main() {
 }
 `;
 
+const EARTH_VERTEX_SHADER = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPosition;
+
+void main() {
+  vUv = uv;
+  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vWorldPosition = worldPosition.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+}
+`;
+
+// Shared blue-dominant / low-luminance test that separates Blue Marble water
+// from land, snow and cloud without a separate land mask.
+const EARTH_OCEAN_MASK_GLSL = /* glsl */ `
+const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
+
+float earthOceanMask(vec3 color) {
+  float luma = dot(color, LUMA_WEIGHTS);
+  float maxRG = max(color.r, color.g);
+  float blueRatio = (color.b - maxRG) / max(color.b + maxRG, 1e-4);
+  return smoothstep(0.1, 0.45, blueRatio) * (1.0 - smoothstep(0.45, 0.8, luma));
+}
+`;
+
+const DAY_EARTH_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uDayMap;
+uniform vec3 uSunColor;
+uniform float uSunIntensity;
+uniform vec3 uAmbientColor;
+uniform float uAmbientIntensity;
+uniform vec3 uEmissive;
+uniform float uEmissiveIntensity;
+uniform vec3 uSunDirection;
+uniform vec3 uOceanDeep;
+uniform vec3 uOceanShallow;
+uniform vec3 uAtmosphereInner;
+uniform float uRimIntensity;
+
+varying vec2 vUv;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPosition;
+
+${EARTH_OCEAN_MASK_GLSL}
+
+void main() {
+  vec3 day = texture2D(uDayMap, vUv).rgb;
+  float luma = max(dot(day, LUMA_WEIGHTS), 1e-4);
+  float ocean = earthOceanMask(day);
+
+  // Land: lift saturation and exposure so continents read sunlit and verdant.
+  vec3 land = mix(vec3(luma), day, 1.32) * 1.55;
+  land = mix(land, vec3(1.1), smoothstep(0.55, 0.9, luma) * 0.35);
+  land = clamp(land, 0.0, 1.2);
+
+  // Ocean: rebuild the near-black Blue Marble water as vivid sapphire, using
+  // the texture's own bathymetry to vary deep basins and shallow ridges.
+  float bathymetry = pow(smoothstep(0.0012, 0.055, luma), 0.65);
+  vec3 sea = mix(uOceanDeep, uOceanShallow, bathymetry);
+  sea *= 0.9 + 0.18 * smoothstep(0.001, 0.03, luma);
+
+  vec3 albedo = mix(land, sea, ocean);
+
+  vec3 N = normalize(vWorldNormal);
+  vec3 V = normalize(cameraPosition - vWorldPosition);
+  vec3 L = normalize(uSunDirection);
+  float diffuse = clamp(dot(N, L) * 0.82 + 0.18, 0.0, 1.0);
+  float hemisphere = 0.5 + 0.5 * N.y;
+  vec3 light = uAmbientColor * uAmbientIntensity * (0.24 + 0.1 * hemisphere)
+    + uSunColor * uSunIntensity * diffuse * 0.235;
+
+  vec3 color = albedo * light;
+  color += uEmissive * uEmissiveIntensity;
+  float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+  color += uAtmosphereInner * rim * uRimIntensity;
+
+  gl_FragColor = vec4(max(color, 0.0), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+const NIGHT_EARTH_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uDayMap;
+uniform sampler2D uNightMap;
+uniform vec3 uSunDirection;
+uniform vec3 uOceanDeep;
+uniform vec3 uOceanShallow;
+uniform vec3 uLandLow;
+uniform vec3 uLandHigh;
+uniform vec3 uCityColor;
+uniform vec3 uCityCore;
+uniform vec3 uRimColor;
+uniform float uRimIntensity;
+
+varying vec2 vUv;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPosition;
+
+${EARTH_OCEAN_MASK_GLSL}
+
+void main() {
+  vec3 day = texture2D(uDayMap, vUv).rgb;
+  vec3 night = texture2D(uNightMap, vUv).rgb;
+  float dayLuma = max(dot(day, LUMA_WEIGHTS), 1e-4);
+  float ocean = earthOceanMask(day);
+
+  // Deep midnight navy-teal oceans with bathymetry streaks from the day map.
+  float bathymetry = pow(smoothstep(0.0012, 0.055, dayLuma), 0.65);
+  vec3 sea = mix(uOceanDeep, uOceanShallow, bathymetry);
+  sea *= 0.9 + 0.2 * smoothstep(0.001, 0.03, dayLuma);
+
+  // Readable slate-blue land with soft terrain detail from the day map.
+  float terrain = pow(clamp(dayLuma * 1.35, 0.0, 1.0), 0.38);
+  vec3 land = mix(uLandLow, uLandHigh, terrain);
+  land += (day - vec3(dayLuma)) * 0.22;
+  land += vec3(0.015, 0.028, 0.04) * smoothstep(0.35, 0.85, dayLuma);
+
+  vec3 N = normalize(vWorldNormal);
+  vec3 V = normalize(cameraPosition - vWorldPosition);
+  vec3 L = normalize(uSunDirection);
+  float facing = max(dot(N, V), 0.0);
+  float volume = mix(0.6, 1.0, pow(facing, 0.45));
+  float directional = 0.72 + 0.36 * clamp(dot(N, L) * 0.78 + 0.36, 0.0, 1.0);
+
+  vec3 base = mix(land, sea, ocean);
+  vec3 color = base * volume * directional;
+
+  // City lights: Black Marble is blue-tinted everywhere, so isolate warm
+  // neutral/bright pixels (red and green outrunning blue) and boost to gold.
+  float citySignal = max(0.0, night.r - night.b * 0.45 + (night.g - night.b) * 0.25);
+  float cityIntensity = pow(clamp(citySignal * 20.0, 0.0, 1.0), 1.15);
+  vec3 cityLight = mix(uCityColor, uCityCore, pow(cityIntensity, 2.0));
+  color += cityLight * cityIntensity * (0.7 + 0.3 * volume) * (0.78 + 0.22 * directional);
+
+  float rim = pow(1.0 - facing, 2.6);
+  color += uRimColor * rim * uRimIntensity;
+
+  gl_FragColor = vec4(max(color, 0.0), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 const STAR_VERTEX_SHADER = /* glsl */ `
 attribute vec3 aColor;
 attribute float aSize;
@@ -611,6 +766,37 @@ void main() {
 `;
 
 // ── Internal rig types ──────────────────────────────────────────────────────
+
+interface DayEarthUniforms {
+  [uniform: string]: THREE.IUniform;
+  uDayMap: THREE.IUniform<THREE.Texture>;
+  uSunColor: THREE.IUniform<THREE.Color>;
+  uSunIntensity: THREE.IUniform<number>;
+  uAmbientColor: THREE.IUniform<THREE.Color>;
+  uAmbientIntensity: THREE.IUniform<number>;
+  uEmissive: THREE.IUniform<THREE.Color>;
+  uEmissiveIntensity: THREE.IUniform<number>;
+  uSunDirection: THREE.IUniform<THREE.Vector3>;
+  uOceanDeep: THREE.IUniform<THREE.Color>;
+  uOceanShallow: THREE.IUniform<THREE.Color>;
+  uAtmosphereInner: THREE.IUniform<THREE.Color>;
+  uRimIntensity: THREE.IUniform<number>;
+}
+
+interface NightEarthUniforms {
+  [uniform: string]: THREE.IUniform;
+  uDayMap: THREE.IUniform<THREE.Texture>;
+  uNightMap: THREE.IUniform<THREE.Texture>;
+  uSunDirection: THREE.IUniform<THREE.Vector3>;
+  uOceanDeep: THREE.IUniform<THREE.Color>;
+  uOceanShallow: THREE.IUniform<THREE.Color>;
+  uLandLow: THREE.IUniform<THREE.Color>;
+  uLandHigh: THREE.IUniform<THREE.Color>;
+  uCityColor: THREE.IUniform<THREE.Color>;
+  uCityCore: THREE.IUniform<THREE.Color>;
+  uRimColor: THREE.IUniform<THREE.Color>;
+  uRimIntensity: THREE.IUniform<number>;
+}
 
 interface AtmosphereRig {
   nearMesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
@@ -692,11 +878,12 @@ export class GlobeRenderer {
   // Earth + highlight
   private readonly dayTexture: THREE.Texture;
   private readonly nightTexture: THREE.Texture;
-  private readonly topologyTexture: THREE.Texture;
   private readonly highlightCanvas: HTMLCanvasElement;
   private readonly highlightTexture: THREE.CanvasTexture;
-  private readonly dayMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshPhongMaterial>;
-  private readonly nightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  private readonly dayMesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private readonly nightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private readonly dayUniforms: DayEarthUniforms;
+  private readonly sunDirection = new THREE.Vector3(0, 0, 1);
   private readonly highlightMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private readonly atmosphere: AtmosphereRig;
   private readonly sky: SkyRig;
@@ -815,34 +1002,61 @@ export class GlobeRenderer {
     this.nightTexture.colorSpace = THREE.SRGBColorSpace;
     this.nightTexture.anisotropy = maxAnisotropy;
 
-    this.topologyTexture = this.trackTexture(
+    // Loaded and tracked so exports still wait for every texture asset.
+    const topologyTexture = this.trackTexture(
       this.textureLoader.load(TEXTURE_URLS.topology, settle, undefined, settle),
     );
-    this.topologyTexture.colorSpace = THREE.NoColorSpace;
-    this.topologyTexture.anisotropy = maxAnisotropy;
+    topologyTexture.colorSpace = THREE.NoColorSpace;
+    topologyTexture.anisotropy = maxAnisotropy;
 
     // Earth: one shared sphere, day + night materials toggled by theme.
     const earthGeometry = this.trackGeometry(new THREE.SphereGeometry(1, 96, 64));
 
+    const dayUniforms: DayEarthUniforms = {
+      uDayMap: { value: this.dayTexture },
+      uSunColor: { value: new THREE.Color(0xfff6e8) },
+      uSunIntensity: { value: 2.6 },
+      uAmbientColor: { value: new THREE.Color(0xdbeafe) },
+      uAmbientIntensity: { value: 1.45 },
+      uEmissive: { value: new THREE.Color(0x0b1a2e) },
+      uEmissiveIntensity: { value: 0.18 },
+      uSunDirection: { value: this.sunDirection },
+      uOceanDeep: { value: new THREE.Color(0x0a3560) },
+      uOceanShallow: { value: new THREE.Color(0x1b70b4) },
+      uAtmosphereInner: { value: new THREE.Color(0x93c5fd) },
+      uRimIntensity: { value: 0.22 },
+    };
+    this.dayUniforms = dayUniforms;
     const dayMaterial = this.trackMaterial(
-      new THREE.MeshPhongMaterial({
-        map: this.dayTexture,
-        bumpMap: this.topologyTexture,
-        bumpScale: 0.015,
-        color: 0xffffff,
-        specular: 0x1c3a57,
-        shininess: 16,
-        emissive: 0x07131f,
-        emissiveIntensity: 1,
+      new THREE.ShaderMaterial({
+        uniforms: dayUniforms,
+        vertexShader: EARTH_VERTEX_SHADER,
+        fragmentShader: DAY_EARTH_FRAGMENT_SHADER,
+        toneMapped: false,
       }),
     );
     this.dayMesh = new THREE.Mesh(earthGeometry, dayMaterial);
     this.dayMesh.renderOrder = 0;
 
+    const nightUniforms: NightEarthUniforms = {
+      uDayMap: { value: this.dayTexture },
+      uNightMap: { value: this.nightTexture },
+      uSunDirection: { value: this.sunDirection },
+      uOceanDeep: { value: new THREE.Color(0x071a2f) },
+      uOceanShallow: { value: new THREE.Color(0x0c2642) },
+      uLandLow: { value: new THREE.Color(0x1a3550) },
+      uLandHigh: { value: new THREE.Color(0x264866) },
+      uCityColor: { value: new THREE.Color(0xffc46b) },
+      uCityCore: { value: new THREE.Color(0xfff3d4) },
+      uRimColor: { value: new THREE.Color(0x60a5fa) },
+      uRimIntensity: { value: 0.35 },
+    };
     const nightMaterial = this.trackMaterial(
-      new THREE.MeshBasicMaterial({
-        map: this.nightTexture,
-        color: new THREE.Color(1.55, 1.7, 2.1),
+      new THREE.ShaderMaterial({
+        uniforms: nightUniforms,
+        vertexShader: EARTH_VERTEX_SHADER,
+        fragmentShader: NIGHT_EARTH_FRAGMENT_SHADER,
+        toneMapped: false,
       }),
     );
     this.nightMesh = new THREE.Mesh(earthGeometry, nightMaterial);
@@ -1421,6 +1635,7 @@ export class GlobeRenderer {
     const palette = THEME_PALETTES[theme];
 
     this.renderer.setClearColor(palette.background, 1);
+    this.renderer.toneMappingExposure = palette.exposure;
     this.dayMesh.visible = theme === "daylight";
     this.nightMesh.visible = theme === "night";
 
@@ -1447,6 +1662,13 @@ export class GlobeRenderer {
     this.ambientLight.intensity = palette.ambientIntensity;
     this.sunLight.color.setHex(palette.sunColor);
     this.sunLight.intensity = palette.sunIntensity;
+    this.dayUniforms.uSunColor.value.setHex(palette.sunColor);
+    this.dayUniforms.uSunIntensity.value = palette.sunIntensity;
+    this.dayUniforms.uAmbientColor.value.setHex(palette.ambientColor);
+    this.dayUniforms.uAmbientIntensity.value = palette.ambientIntensity;
+    this.dayUniforms.uEmissive.value.setHex(palette.earthEmissive);
+    this.dayUniforms.uEmissiveIntensity.value = palette.earthEmissiveIntensity;
+    this.dayUniforms.uAtmosphereInner.value.setHex(palette.atmosphereInner);
 
     this.arcCoreMaterial.color.setHex(palette.arcCore);
     this.arcGlowMaterial.color.setHex(palette.arcGlow);
@@ -1526,6 +1748,7 @@ export class GlobeRenderer {
       .addScaledVector(this.tmpB, 0.38);
     this.sunLight.target.position.set(0, 0, 0);
     this.sunLight.target.updateMatrixWorld();
+    this.sunDirection.copy(this.sunLight.position).normalize();
   }
 
   private updateSky(frame: TimelineFrameState): void {
