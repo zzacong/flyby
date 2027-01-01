@@ -134,11 +134,11 @@ function drawBottomScrim(
   alpha: number,
 ): void {
   if (alpha <= 0.001) return;
-  const start = height * 0.58;
+  const start = height * 0.52;
   const gradient = ctx.createLinearGradient(0, start, 0, height);
   gradient.addColorStop(0, "rgba(4, 8, 18, 0)");
-  gradient.addColorStop(0.6, `rgba(4, 8, 18, ${(0.72 * alpha).toFixed(4)})`);
-  gradient.addColorStop(1, `rgba(4, 8, 18, ${(0.9 * alpha).toFixed(4)})`);
+  gradient.addColorStop(0.6, `rgba(4, 8, 18, ${(0.74 * alpha).toFixed(4)})`);
+  gradient.addColorStop(1, `rgba(4, 8, 18, ${(0.92 * alpha).toFixed(4)})`);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, start, width, height - start);
 }
@@ -300,7 +300,7 @@ function drawCountryLine(
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = fontString(500, fontSize);
-  ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+  ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
   ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
   ctx.shadowBlur = 8 * s;
   ctx.shadowOffsetY = 1.5 * s;
@@ -322,7 +322,7 @@ function drawDateLabel(
   ctx.font = fontString(500, fontSize);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(203, 213, 225, 0.72)";
+  ctx.fillStyle = "rgba(203, 213, 225, 0.78)";
   ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
   ctx.shadowBlur = 6 * s;
   ctx.shadowOffsetY = 1.5 * s;
@@ -340,8 +340,8 @@ function drawStatsLine(
   fontSize: number,
   text: string,
 ): void {
-  const dotSize = 6 * s;
-  const dotGap = 9 * s;
+  const dotSize = 7 * s;
+  const dotGap = 10 * s;
   const centerY = top + height / 2;
   const dotCenterX = x + dotSize / 2;
   const textX = x + dotSize + dotGap;
@@ -362,7 +362,7 @@ function drawStatsLine(
   ctx.restore();
 
   ctx.font = fontString(500, fontSize);
-  ctx.fillStyle = "rgba(226, 232, 240, 0.80)";
+  ctx.fillStyle = "rgba(226, 232, 240, 0.84)";
   ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
   ctx.shadowBlur = 6 * s;
   ctx.shadowOffsetY = 1.5 * s;
@@ -395,8 +395,8 @@ function drawEyebrow(
   ctx.fillText(leftText, cursorX, centerY + 0.5 * s);
   cursorX += leftWidth;
 
-  const dotRadius = 2.5 * s;
-  const dotGap = 7 * s;
+  const dotRadius = 3 * s;
+  const dotGap = 8 * s;
   const dotCenterX = cursorX + dotGap + dotRadius;
   ctx.save();
   ctx.shadowColor = "rgba(245, 158, 11, 0.95)";
@@ -468,25 +468,25 @@ function measureDetailStack(
   s: number,
   model: DetailStackModel,
 ): DetailStackLayout {
-  const marginX = 22 * s;
-  const bottomPad = 26 * s;
-  const statsHeight = 32 * s;
-  const statsFontSize = 12.5 * s;
-  const dateHeight = 16 * s;
-  const dateFontSize = 12.5 * s;
-  const headlineBase = 30 * s;
-  const headlineMin = 20 * s;
-  const countryBase = 15.5 * s;
-  const countryMin = 12.5 * s;
-  const flagSize = 30 * s;
+  const marginX = 24 * s;
+  const bottomPad = 28 * s;
+  const statsHeight = 38 * s;
+  const statsFontSize = 15.5 * s;
+  const dateHeight = 20 * s;
+  const dateFontSize = 15.5 * s;
+  const headlineBase = 40 * s;
+  const headlineMin = 26 * s;
+  const countryBase = 20 * s;
+  const countryMin = 15 * s;
+  const flagSize = 38 * s;
   const flagHeight = flagSize * 1.08;
-  const eyebrowFontSize = 11 * s;
-  const eyebrowHeight = 14 * s;
-  const gapStats = 8 * s;
-  const gapCityCountry = 4 * s;
-  const gapHeadlineDate = 4 * s;
-  const gapFlagHeadline = 2 * s;
-  const gapEyebrow = 8 * s;
+  const eyebrowFontSize = 13 * s;
+  const eyebrowHeight = 17 * s;
+  const gapStats = 10 * s;
+  const gapCityCountry = 5 * s;
+  const gapHeadlineDate = 5 * s;
+  const gapFlagHeadline = 4 * s;
+  const gapEyebrow = 10 * s;
   const maxContentWidth = width - marginX * 2;
 
   const hasFlag = model.flag.trim().length > 0;
@@ -685,9 +685,79 @@ function drawDetailStack(
   ctx.restore();
 }
 
-// ── On-map city pill + arrival callout ─────────────────────────────────────
+// ── On-map floating labels ──────────────────────────────────────────────────
 
-function drawCityPill(
+const FLOAT_SHADOW_COLOR = "rgba(2, 6, 23, 0.85)";
+
+function tabularAdvanceWidth(ctx: CanvasRenderingContext2D, text: string): number {
+  let digitWidth = 0;
+  for (const digit of "0123456789") {
+    digitWidth = Math.max(digitWidth, ctx.measureText(digit).width);
+  }
+  let total = 0;
+  for (const char of text) {
+    total += char >= "0" && char <= "9" ? digitWidth : ctx.measureText(char).width;
+  }
+  return total;
+}
+
+function drawFloatingText(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  text: string,
+  centerX: number,
+  centerY: number,
+  font: string,
+  tabularDigits: boolean,
+): void {
+  ctx.save();
+  setLetterSpacing(ctx, "0px");
+  ctx.font = font;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#FFFFFF";
+
+  // Soft halo first, then a tight dark shadow, then a clean fill on top.
+  const passes = [
+    { color: FLOAT_SHADOW_COLOR, blur: 16 * s, offsetY: 3 * s },
+    { color: FLOAT_SHADOW_COLOR, blur: 3.5 * s, offsetY: 1 * s },
+    { color: "transparent", blur: 0, offsetY: 0 },
+  ];
+
+  if (tabularDigits) {
+    ctx.textAlign = "left";
+    const digitWidth = Math.max(
+      ...Array.from("0123456789", (digit) => ctx.measureText(digit).width),
+    );
+    const glyphs: Array<{ char: string; x: number }> = [];
+    let totalWidth = 0;
+    for (const char of text) {
+      glyphs.push({ char, x: totalWidth });
+      totalWidth += char >= "0" && char <= "9" ? digitWidth : ctx.measureText(char).width;
+    }
+    const startX = centerX - totalWidth / 2;
+    for (const pass of passes) {
+      ctx.shadowColor = pass.color;
+      ctx.shadowBlur = pass.blur;
+      ctx.shadowOffsetY = pass.offsetY;
+      for (const glyph of glyphs) {
+        ctx.fillText(glyph.char, startX + glyph.x, centerY);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  ctx.textAlign = "center";
+  for (const pass of passes) {
+    ctx.shadowColor = pass.color;
+    ctx.shadowBlur = pass.blur;
+    ctx.shadowOffsetY = pass.offsetY;
+    ctx.fillText(text, centerX, centerY);
+  }
+  ctx.restore();
+}
+
+function drawCityLabel(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -712,104 +782,33 @@ function drawCityPill(
   if (!text) return;
 
   const margin = 14 * s;
-  const dotSize = 5 * s;
-  const dotGap = 8 * s;
-  const padX = 15 * s;
-  const pillHeight = 36 * s;
-  const radius = pillHeight / 2;
-  const maxPillWidth = width - margin * 2;
-  const textMaxWidth = Math.max(20 * s, maxPillWidth - padX * 2 - dotSize - dotGap);
-  const fontSize = fitFontSize(ctx, text, 700, 15.5 * s, 10.5 * s, textMaxWidth);
+  const maxWidth = Math.max(20 * s, width - margin * 2);
+  const fontSize = fitFontSize(ctx, text, 700, 18 * s, 12 * s, maxWidth);
+  const font = fontString(700, fontSize);
 
   ctx.save();
   ctx.globalAlpha = clamp(alpha, 0, 1);
   setLetterSpacing(ctx, "0px");
-  ctx.font = fontString(700, fontSize);
-  const textWidth = Math.min(textMaxWidth, ctx.measureText(text).width);
-  const pillWidth = Math.min(maxPillWidth, padX * 2 + dotSize + dotGap + textWidth);
-
-  const halfPill = pillWidth / 2;
-  const minCenterX = margin + halfPill;
-  const maxCenterX = width - margin - halfPill;
+  ctx.font = font;
+  const halfWidth = Math.min(maxWidth, ctx.measureText(text).width) / 2;
+  const halfHeight = fontSize * 0.62;
   const centerX = clamp(
     anchor.x,
-    Math.min(minCenterX, maxCenterX),
-    Math.max(minCenterX, maxCenterX),
+    Math.min(margin + halfWidth, width - margin - halfWidth),
+    Math.max(margin + halfWidth, width - margin - halfWidth),
   );
-
-  const minCenterY = height * 0.205 + radius;
-  const maxCenterY = Math.min(height * 0.56, bottomLimit - radius - 8 * s);
+  const minCenterY = height * 0.205 + halfHeight;
+  const maxCenterY = Math.min(height * 0.56, bottomLimit - halfHeight - 8 * s);
   const centerY = clamp(
-    anchor.y - 26 * s - radius,
+    anchor.y - 28 * s - halfHeight,
     Math.min(minCenterY, maxCenterY),
     Math.max(minCenterY, maxCenterY),
   );
-
-  const left = centerX - halfPill;
-  const top = centerY - radius;
-  const right = left + pillWidth;
-  const bottom = top + pillHeight;
-
-  // Pill body with soft elevation shadow.
-  ctx.save();
-  ctx.shadowColor = "rgba(2, 6, 23, 0.45)";
-  ctx.shadowBlur = 18 * s;
-  ctx.shadowOffsetY = 7 * s;
-  ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
-  ctx.fill();
-  ctx.restore();
-
-  // Frosted top sheen.
-  const sheen = ctx.createLinearGradient(0, top, 0, bottom);
-  sheen.addColorStop(0, "rgba(255, 255, 255, 0.14)");
-  sheen.addColorStop(0.5, "rgba(255, 255, 255, 0.04)");
-  sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
-  ctx.fillStyle = sheen;
-  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
-  ctx.fill();
-
-  // Pointer caret aimed at the pin.
-  const caretX = clamp(anchor.x, left + radius * 0.8, right - radius * 0.8);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-  ctx.beginPath();
-  ctx.moveTo(caretX - 6.5 * s, bottom - 1.2 * s);
-  ctx.lineTo(caretX + 6.5 * s, bottom - 1.2 * s);
-  ctx.lineTo(caretX, bottom + 7 * s);
-  ctx.closePath();
-  ctx.fill();
-
-  // Border.
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
-  ctx.lineWidth = Math.max(1, 1.2 * s);
-  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
-  ctx.stroke();
-
-  // Amber beacon dot.
-  const dotCenterX = left + padX + dotSize / 2;
-  ctx.save();
-  ctx.shadowColor = "rgba(251, 191, 36, 0.85)";
-  ctx.shadowBlur = 7 * s;
-  ctx.fillStyle = "#FBBF24";
-  ctx.beginPath();
-  ctx.arc(dotCenterX, centerY, dotSize / 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Label.
-  ctx.font = fontString(700, fontSize);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(2, 6, 23, 0.4)";
-  ctx.shadowBlur = 4 * s;
-  ctx.fillStyle = "#F8FAFC";
-  ctx.fillText(text, dotCenterX + dotSize / 2 + dotGap, centerY + 0.5 * s, textMaxWidth);
+  drawFloatingText(ctx, s, text, centerX, centerY, font, false);
   ctx.restore();
 }
 
-// ── On-map arrival callout ──────────────────────────────────────────────────
-
-function drawArrivalCallout(
+function drawDistanceLabel(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -832,65 +831,30 @@ function drawArrivalCallout(
   }
 
   const text = `+${formatDistanceKm(distanceKm)} km`;
-  const fontSize = 12 * s;
-  const padX = 10 * s;
-  const dotSize = 4.5 * s;
-  const dotGap = 6 * s;
-  const pillHeight = 24 * s;
-  const radius = pillHeight / 2;
   const margin = 14 * s;
+  const maxWidth = Math.max(20 * s, width - margin * 2);
+  const fontSize = fitFontSize(ctx, text, 700, 16.5 * s, 11.5 * s, maxWidth);
+  const font = fontString(700, fontSize);
 
   ctx.save();
   ctx.globalAlpha = clamp(alpha, 0, 1);
   setLetterSpacing(ctx, "0px");
-  ctx.font = fontString(700, fontSize);
-  const textWidth = ctx.measureText(text).width;
-  const pillWidth = padX * 2 + dotSize + dotGap + textWidth;
-  const half = pillWidth / 2;
+  ctx.font = font;
+  const halfWidth = Math.min(maxWidth, tabularAdvanceWidth(ctx, text)) / 2;
+  const halfHeight = fontSize * 0.62;
   const centerX = clamp(
     anchor.x,
-    Math.min(margin + half, width - margin - half),
-    Math.max(margin + half, width - margin - half),
+    Math.min(margin + halfWidth, width - margin - halfWidth),
+    Math.max(margin + halfWidth, width - margin - halfWidth),
   );
-  const minCenterY = height * 0.2 + radius;
-  const maxCenterY = Math.min(height * 0.62, bottomLimit - radius);
+  const minCenterY = height * 0.2 + halfHeight;
+  const maxCenterY = Math.min(height * 0.62, bottomLimit - halfHeight - 8 * s);
   const centerY = clamp(
-    anchor.y + 26 * s + radius,
+    anchor.y + 28 * s + halfHeight,
     Math.min(minCenterY, maxCenterY),
     Math.max(minCenterY, maxCenterY),
   );
-  const left = centerX - half;
-  const top = centerY - radius;
-
-  ctx.save();
-  ctx.shadowColor = "rgba(2, 6, 23, 0.4)";
-  ctx.shadowBlur = 12 * s;
-  ctx.shadowOffsetY = 4 * s;
-  ctx.fillStyle = "rgba(10, 14, 24, 0.66)";
-  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
-  ctx.lineWidth = Math.max(1, 1 * s);
-  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
-  ctx.stroke();
-
-  const dotCenterX = left + padX + dotSize / 2;
-  ctx.save();
-  ctx.shadowColor = "rgba(249, 115, 22, 0.8)";
-  ctx.shadowBlur = 6 * s;
-  ctx.fillStyle = "#F97316";
-  ctx.beginPath();
-  ctx.arc(dotCenterX, centerY, dotSize / 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.font = fontString(700, fontSize);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#F8FAFC";
-  ctx.fillText(text, dotCenterX + dotSize / 2 + dotGap, centerY + 0.5 * s);
+  drawFloatingText(ctx, s, text, centerX, centerY, font, true);
   ctx.restore();
 }
 
@@ -1241,8 +1205,8 @@ export function renderHudOverlay(
     if (stopAlpha > 0.001) {
       const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
       const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
-      drawCityPill(ctx, width, height, s, activeStop, anchor, stopAlpha, bottomLimit);
-      drawArrivalCallout(
+      drawCityLabel(ctx, width, height, s, activeStop, anchor, stopAlpha, bottomLimit);
+      drawDistanceLabel(
         ctx,
         width,
         height,
@@ -1282,8 +1246,8 @@ export function renderHudOverlay(
       if (arrivalAlpha > 0.001) {
         const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
         const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
-        drawCityPill(ctx, width, height, s, activeStop, anchor, arrivalAlpha, bottomLimit);
-        drawArrivalCallout(
+        drawCityLabel(ctx, width, height, s, activeStop, anchor, arrivalAlpha, bottomLimit);
+        drawDistanceLabel(
           ctx,
           width,
           height,
