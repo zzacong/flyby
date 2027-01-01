@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { feature } from "topojson-client";
 import worldCountries from "world-atlas/countries-50m.json";
+
 import type { ThemeMode, TimelineFrameState, TripStop } from "@/types";
+
 import { haversineDistanceKm, latLngToVec3, slerpLatLng } from "./timeline";
 
 export interface ProjectedPoint {

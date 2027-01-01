@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+
 import { SAMPLE_STOPS } from "@/data/locations";
 import { clampSpeedScale } from "@/types";
 import type { LocationOption, PaceMode, ThemeMode, TripStop } from "@/types";
@@ -152,8 +153,7 @@ export const useTripStore = create<TripStore>()(
 
       setTheme: (theme) => set({ theme }),
       setPace: (pace) => set({ pace }),
-      setSpeedScale: (scale) =>
-        set({ speedScale: Math.round(clampSpeedScale(scale) * 10) / 10 }),
+      setSpeedScale: (scale) => set({ speedScale: Math.round(clampSpeedScale(scale) * 10) / 10 }),
       setShowSafeZones: (showSafeZones) => set({ showSafeZones }),
 
       loadSample: () =>

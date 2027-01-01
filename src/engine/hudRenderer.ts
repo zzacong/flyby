@@ -1,5 +1,6 @@
 import type { ThemeMode, TimelineFrameState, TripStop } from "@/types";
 import { formatStopTime } from "@/types";
+
 import type { ProjectedPoint } from "./globeRenderer";
 import { haversineDistanceKm } from "./timeline";
 

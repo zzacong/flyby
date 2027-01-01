@@ -1,5 +1,6 @@
-import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Plus } from "lucide-react";
+import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+
 import { searchLocations } from "@/data/locations";
 import type { LocationOption } from "@/types";
 
@@ -134,9 +135,7 @@ export function LocationSearch({
     <div ref={handleWrapperRef} className="relative">
       <div
         className={`group/add flex items-center pr-1.5 transition-colors focus-within:bg-[#FAFBFD] ${
-          compact
-            ? "min-h-[46px] gap-2 pl-2.5"
-            : "min-h-[60px] gap-3 border-b border-line pl-3"
+          compact ? "min-h-[46px] gap-2 pl-2.5" : "min-h-[60px] gap-3 border-b border-line pl-3"
         }`}
       >
         <span

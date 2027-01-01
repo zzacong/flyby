@@ -2,12 +2,7 @@ import type { SVGProps } from "react";
 
 export function FlybyMark(props: SVGProps<SVGSVGElement>) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 64 64"
-      aria-hidden="true"
-      {...props}
-    >
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true" {...props}>
       <path
         d="M32 8 A25 25 0 1 0 44.5 54.7"
         fill="none"
@@ -17,13 +12,7 @@ export function FlybyMark(props: SVGProps<SVGSVGElement>) {
       />
       <path d="M59 6 L5 24 L27 35 Z" fill="#2563EB" />
       <path d="M59 6 L27 35 L33 57 Z" fill="#60A5FA" />
-      <path
-        d="M59 6 L27 35"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
+      <path d="M59 6 L27 35" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );
 }

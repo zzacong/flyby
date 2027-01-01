@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+
 import { ItineraryPanel } from "@/components/ItineraryPanel";
 import { PreviewStage } from "@/components/PreviewStage";
 import { buildTimeline } from "@/engine/timeline";
 import { downloadBlob, exportTripToMp4, type ExportProgress } from "@/engine/videoExporter";
 import { useTripStore } from "@/store/useTripStore";
+
 import type { TripTimeline } from "./types";
 
 function isAbortError(error: unknown): boolean {
@@ -29,10 +31,7 @@ export default function App() {
   const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
 
-  const timeline = useMemo(
-    () => buildTimeline(stops, pace, speedScale),
-    [stops, pace, speedScale],
-  );
+  const timeline = useMemo(() => buildTimeline(stops, pace, speedScale), [stops, pace, speedScale]);
   const total = timeline.totalDurationSec;
 
   const [timeSec, setTimeSec] = useState(0);

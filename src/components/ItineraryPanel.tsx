@@ -1,3 +1,4 @@
+import { ArrowLeftRight, CalendarDays, Download, GripVertical, Pencil, Trash2 } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -7,10 +8,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { ArrowLeftRight, CalendarDays, Download, GripVertical, Pencil, Trash2 } from "lucide-react";
-import { FlybyLogo } from "./FlybyLogo";
-import { LocationSearch } from "./LocationSearch";
-import { MonthYearPopover, type StopTimeValue } from "./MonthYearPopover";
+
 import { useTripStore } from "@/store/useTripStore";
 import {
   clampSpeedScale,
@@ -23,6 +21,10 @@ import {
   type TripStop,
   type TripTimeline,
 } from "@/types";
+
+import { FlybyLogo } from "./FlybyLogo";
+import { LocationSearch } from "./LocationSearch";
+import { MonthYearPopover, type StopTimeValue } from "./MonthYearPopover";
 
 interface ItineraryPanelProps {
   timeline: TripTimeline;
@@ -526,7 +528,7 @@ function ItineraryPanelComponent({
             <span className="text-[11px] font-medium text-faint">Shown in the video</span>
           </div>
 
-          <div className="group/title relative -mx-2 rounded-xl border-b border-[#DDE4ED] px-2 py-1.5 transition-[background-color,border-color,box-shadow] duration-150 hover:bg-slate-50 focus-within:border-cobalt/55 focus-within:bg-slate-50 focus-within:ring-2 focus-within:ring-cobalt/15">
+          <div className="group/title relative -mx-2 rounded-xl border-b border-[#DDE4ED] px-2 py-1.5 transition-[background-color,border-color,box-shadow] duration-150 focus-within:border-cobalt/55 focus-within:bg-slate-50 focus-within:ring-2 focus-within:ring-cobalt/15 hover:bg-slate-50">
             <textarea
               id="trip-video-title"
               rows={1}
@@ -538,11 +540,11 @@ function ItineraryPanelComponent({
               value={title}
               onChange={(event) => handleTitleChange(event.target.value)}
               onKeyDown={handleTitleKeyDown}
-              className="field-sizing-content block w-full resize-none border-0 bg-transparent p-0 pr-8 font-serif text-[clamp(38px,4.4vw,56px)] leading-[1.02] font-medium tracking-[-0.024em] text-ink caret-cobalt placeholder:text-faint focus:outline-none"
+              className="block field-sizing-content w-full resize-none border-0 bg-transparent p-0 pr-8 font-serif text-[clamp(38px,4.4vw,56px)] leading-[1.02] font-medium tracking-[-0.024em] text-ink caret-cobalt placeholder:text-faint focus:outline-none"
             />
             <Pencil
               aria-hidden
-              className="pointer-events-none absolute top-[13px] right-2.5 size-4 text-[#A9B5C5] transition-colors group-hover/title:text-[#64748B] group-focus-within/title:text-cobalt"
+              className="pointer-events-none absolute top-[13px] right-2.5 size-4 text-[#A9B5C5] transition-colors group-focus-within/title:text-cobalt group-hover/title:text-[#64748B]"
               strokeWidth={1.8}
             />
           </div>
@@ -671,7 +673,7 @@ function ItineraryPanelComponent({
             </div>
           </div>
 
-          <div className="flex min-w-[212px] max-w-[268px] flex-1 flex-col gap-[7px]">
+          <div className="flex max-w-[268px] min-w-[212px] flex-1 flex-col gap-[7px]">
             <div className="flex items-center justify-between gap-2 pr-0.5 pl-1">
               <span
                 aria-hidden
@@ -744,7 +746,7 @@ function ItineraryPanelComponent({
                     style={{ width: `${clampedPercent}%` }}
                   />
                 </div>
-                <span className="w-10 shrink-0 text-right text-[12.5px] font-bold tabular-nums text-ink">
+                <span className="w-10 shrink-0 text-right text-[12.5px] font-bold text-ink tabular-nums">
                   {clampedPercent}%
                 </span>
               </div>

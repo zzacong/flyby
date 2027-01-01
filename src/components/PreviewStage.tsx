@@ -1,3 +1,4 @@
+import { MapPin, Scan, Sparkles } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -7,13 +8,9 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { MapPin, Scan, Sparkles } from "lucide-react";
+
 import { GlobeRenderer } from "@/engine/globeRenderer";
-import {
-  PreviewController,
-  pixelRatio,
-  type PreviewSize,
-} from "@/engine/previewController";
+import { PreviewController, pixelRatio, type PreviewSize } from "@/engine/previewController";
 import { useTripStore } from "@/store/useTripStore";
 import type { TripTimeline } from "@/types";
 
@@ -223,7 +220,7 @@ function PreviewStageComponent({
         <div
           ref={handleFrameRef}
           data-theme={theme}
-          className="isolate relative aspect-[9/16] w-[min(max(calc((100dvh_-_190px)*0.5625),200px),82%,400px)] overflow-hidden rounded-[28px] bg-[#0F172A] shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_2px_4px_rgba(15,23,42,0.05),0_18px_32px_-12px_rgba(15,23,42,0.18),0_52px_92px_-30px_rgba(15,23,42,0.4)] [transform:translateZ(0)] max-lg:w-[min(86vw,340px)]"
+          className="relative isolate aspect-[9/16] w-[min(max(calc((100dvh_-_190px)*0.5625),200px),82%,400px)] [transform:translateZ(0)] overflow-hidden rounded-[28px] bg-[#0F172A] shadow-[0_0_0_1px_rgba(15,23,42,0.07),0_2px_4px_rgba(15,23,42,0.05),0_18px_32px_-12px_rgba(15,23,42,0.18),0_52px_92px_-30px_rgba(15,23,42,0.4)] max-lg:w-[min(86vw,340px)]"
         >
           <div
             ref={handleGlobeHostRef}
