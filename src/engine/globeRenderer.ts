@@ -14,7 +14,6 @@ import {
   haversineDistanceKm,
   latLngToVec3,
   peakAltitudeForLeg,
-  peakCameraDistanceForLeg,
   slerpLatLng,
   STOP_CAMERA_DISTANCE,
 } from "./timeline";
@@ -52,6 +51,7 @@ const ARC_CORE_RADIUS = 0.0022;
 const ARC_GLOW_RADIUS = 0.0048;
 const ARC_HALO_RADIUS = 0.0098;
 const ARC_TUBE_SCALE_MIN = 0.2;
+const ARC_TUBE_SCALE_EPSILON = 1e-4;
 const ARC_SAMPLES = 80;
 const ARC_TUBULAR_SEGMENTS = 140;
 const ARC_LENGTH_SAMPLES = 160;
@@ -95,12 +95,9 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function arcTubeScaleForPeakCamera(peakCameraDistance: number): number {
-  return clamp((peakCameraDistance - 1) / STOP_DEPTH, ARC_TUBE_SCALE_MIN, 1);
-}
-
-function arcTubeScaleForLeg(distanceKm: number): number {
-  return arcTubeScaleForPeakCamera(peakCameraDistanceForLeg(distanceKm));
+function arcTubeScaleForCameraDistance(cameraDistance: number): number {
+  if (!Number.isFinite(cameraDistance)) return 1;
+  return clamp((cameraDistance - 1) / STOP_DEPTH, ARC_TUBE_SCALE_MIN, 1);
 }
 
 function sampleArcPoint(
@@ -959,9 +956,17 @@ interface SkyRig {
   starPixelRatio: { value: number };
 }
 
+interface ScaledTube {
+  geometry: THREE.TubeGeometry;
+  baseRadius: number;
+  positions: THREE.BufferAttribute;
+  normals: THREE.BufferAttribute;
+  centers: Float32Array;
+}
+
 interface LegRig {
   group: THREE.Group;
-  geometries: THREE.TubeGeometry[];
+  tubes: ScaledTube[];
   arcFractions: number[];
 }
 
@@ -1269,6 +1274,8 @@ export class GlobeRenderer {
   private pinIndexByStopIndex: number[] = [];
   private pinSwatchByPinIndex: number[] = [];
   private stopsSignature = "";
+  private arcTubeScale = 1;
+  private appliedArcTubeScale = 1;
 
   // Airliner
   private readonly airliner: AirlinerGeometries;
@@ -2452,10 +2459,78 @@ export class GlobeRenderer {
 
   private clearLegs(): void {
     for (const leg of this.legs) {
-      for (const geometry of leg.geometries) geometry.dispose();
+      for (const tube of leg.tubes) tube.geometry.dispose();
     }
     this.legs = [];
     this.legsRoot.clear();
+    this.arcTubeScale = 1;
+    this.appliedArcTubeScale = 1;
+  }
+
+  private createScaledTube(
+    curve: THREE.CatmullRomCurve3,
+    radius: number,
+    radialSegments: number,
+  ): ScaledTube {
+    const geometry = new THREE.TubeGeometry(
+      curve,
+      ARC_TUBULAR_SEGMENTS,
+      radius,
+      radialSegments,
+      false,
+    );
+    const positions = geometry.getAttribute("position");
+    const normals = geometry.getAttribute("normal");
+    if (
+      !(positions instanceof THREE.BufferAttribute) ||
+      !(normals instanceof THREE.BufferAttribute)
+    ) {
+      throw new Error("Flyby: tube geometry is missing position or normal attributes.");
+    }
+    const positionArray = positions.array;
+    const normalArray = normals.array;
+    // TubeGeometry vertices are center + normal * radius with unit radial normals,
+    // so the centerline survives any later radius scaling.
+    const centers = new Float32Array(positionArray.length);
+    for (let i = 0; i < centers.length; i += 3) {
+      centers[i] = positionArray[i]! - normalArray[i]! * radius;
+      centers[i + 1] = positionArray[i + 1]! - normalArray[i + 1]! * radius;
+      centers[i + 2] = positionArray[i + 2]! - normalArray[i + 2]! * radius;
+    }
+    // Keep full-radius bounds so frustum culling stays valid after shrinking.
+    geometry.computeBoundingSphere();
+    geometry.computeBoundingBox();
+    return {
+      geometry,
+      baseRadius: radius,
+      positions,
+      normals,
+      centers,
+    };
+  }
+
+  private applyArcTubeScale(scale: number): void {
+    this.arcTubeScale = scale;
+    const delta = Math.abs(scale - this.appliedArcTubeScale);
+    if (delta === 0) return;
+    if (delta < ARC_TUBE_SCALE_EPSILON && scale > ARC_TUBE_SCALE_MIN && scale < 1) {
+      return;
+    }
+    this.appliedArcTubeScale = scale;
+    for (const leg of this.legs) {
+      for (const tube of leg.tubes) {
+        const positions = tube.positions.array;
+        const normals = tube.normals.array;
+        const centers = tube.centers;
+        const scaledRadius = tube.baseRadius * scale;
+        for (let i = 0; i < centers.length; i += 3) {
+          positions[i] = centers[i]! + normals[i]! * scaledRadius;
+          positions[i + 1] = centers[i + 1]! + normals[i + 1]! * scaledRadius;
+          positions[i + 2] = centers[i + 2]! + normals[i + 2]! * scaledRadius;
+        }
+        tube.positions.needsUpdate = true;
+      }
+    }
   }
 
   private rebuildStops(stops: TripStop[]): void {
@@ -2476,7 +2551,7 @@ export class GlobeRenderer {
         const emptyGroup = new THREE.Group();
         emptyGroup.visible = false;
         this.legsRoot.add(emptyGroup);
-        this.legs.push({ group: emptyGroup, geometries: [], arcFractions: [0, 1] });
+        this.legs.push({ group: emptyGroup, tubes: [], arcFractions: [0, 1] });
         continue;
       }
 
@@ -2488,33 +2563,14 @@ export class GlobeRenderer {
         );
       }
       const curve = new THREE.CatmullRomCurve3(points, false, "centripetal", 0.5);
-      const tubeScale = arcTubeScaleForPeakCamera(peakCameraDistanceForLeg(distanceKm));
-      const coreGeometry = new THREE.TubeGeometry(
-        curve,
-        ARC_TUBULAR_SEGMENTS,
-        ARC_CORE_RADIUS * tubeScale,
-        10,
-        false,
-      );
-      const glowGeometry = new THREE.TubeGeometry(
-        curve,
-        ARC_TUBULAR_SEGMENTS,
-        ARC_GLOW_RADIUS * tubeScale,
-        8,
-        false,
-      );
-      const haloGeometry = new THREE.TubeGeometry(
-        curve,
-        ARC_TUBULAR_SEGMENTS,
-        ARC_HALO_RADIUS * tubeScale,
-        8,
-        false,
-      );
+      const coreTube = this.createScaledTube(curve, ARC_CORE_RADIUS, 10);
+      const glowTube = this.createScaledTube(curve, ARC_GLOW_RADIUS, 8);
+      const haloTube = this.createScaledTube(curve, ARC_HALO_RADIUS, 8);
       const arcMaterials = this.arcMaterialSets[i % this.arcMaterialSets.length]!;
       const group = new THREE.Group();
-      const coreMesh = new THREE.Mesh(coreGeometry, arcMaterials.core);
-      const haloMesh = new THREE.Mesh(haloGeometry, arcMaterials.halo);
-      const glowMesh = new THREE.Mesh(glowGeometry, arcMaterials.glow);
+      const coreMesh = new THREE.Mesh(coreTube.geometry, arcMaterials.core);
+      const haloMesh = new THREE.Mesh(haloTube.geometry, arcMaterials.halo);
+      const glowMesh = new THREE.Mesh(glowTube.geometry, arcMaterials.glow);
       haloMesh.renderOrder = 5;
       glowMesh.renderOrder = 6;
       group.add(coreMesh, haloMesh, glowMesh);
@@ -2523,7 +2579,7 @@ export class GlobeRenderer {
 
       this.legs.push({
         group,
-        geometries: [coreGeometry, glowGeometry, haloGeometry],
+        tubes: [coreTube, glowTube, haloTube],
         arcFractions: buildArcFractions(from, to, peakAltitude),
       });
     }
@@ -2572,10 +2628,16 @@ export class GlobeRenderer {
   }
 
   private updateLegs(frame: TimelineFrameState): void {
+    // All arcs share one thickness driven by the current camera distance so
+    // previous long-haul legs shrink with the active leg in close-up flight.
+    this.applyArcTubeScale(
+      frame.phase === "flight" ? arcTubeScaleForCameraDistance(frame.cameraDistance) : 1,
+    );
+
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i];
       if (!leg) continue;
-      if (leg.geometries.length === 0) {
+      if (leg.tubes.length === 0) {
         leg.group.visible = false;
         continue;
       }
@@ -2592,7 +2654,8 @@ export class GlobeRenderer {
 
       if (completed || (active && segmentFraction > 0)) {
         leg.group.visible = true;
-        for (const geometry of leg.geometries) {
+        for (const tube of leg.tubes) {
+          const geometry = tube.geometry;
           const total = geometry.index ? geometry.index.count : 0;
           geometry.setDrawRange(0, Math.floor(total * segmentFraction));
         }
@@ -2712,10 +2775,7 @@ export class GlobeRenderer {
     const apparentDepth = Math.max(VEHICLE_DEPTH_FLOOR, frame.cameraDistance - (1 + planeAltitude));
     const from = frame.legIndex >= 0 ? stops[frame.legIndex] : undefined;
     const to = frame.legIndex >= 0 ? stops[frame.legIndex + 1] : undefined;
-    const arcCoreRadius =
-      from && to
-        ? ARC_CORE_RADIUS * arcTubeScaleForLeg(haversineDistanceKm(from, to))
-        : ARC_CORE_RADIUS;
+    const arcCoreRadius = ARC_CORE_RADIUS * this.arcTubeScale;
 
     if (transport !== "plane") {
       this.planeGroup.visible = false;
