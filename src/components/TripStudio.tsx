@@ -133,7 +133,7 @@ function AddDestinationSearch({ onAdd }: { onAdd: (location: LocationOption) => 
           value={search.query}
           onChange={(event) => search.handleChange(event.target.value)}
           onKeyDown={search.handleKeyDown}
-          className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 text-[13.5px] font-bold text-ink outline-none placeholder:text-ink/45"
+          className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 text-[13.5px] font-bold text-ink outline-none placeholder:text-ink/45 max-sm:text-base pointer-coarse:text-base"
         />
         <button
           type="button"
@@ -255,7 +255,7 @@ function ReplaceStopRow({ stop, onCancelReplace, onReplaceLocation }: ReplaceSto
           value={replaceSearch.query}
           onChange={(event) => replaceSearch.handleChange(event.target.value)}
           onKeyDown={replaceSearch.handleKeyDown}
-          className="h-7 min-w-0 flex-1 rounded-full border-2 border-ink bg-sun px-2.5 text-[12.5px] font-bold text-ink outline-none placeholder:text-ink/50 focus:bg-white"
+          className="h-7 min-w-0 flex-1 rounded-full border-2 border-ink bg-sun px-2.5 text-[12.5px] font-bold text-ink outline-none placeholder:text-ink/50 focus:bg-white max-sm:text-base pointer-coarse:text-base"
         />
         <button
           type="button"
@@ -265,8 +265,8 @@ function ReplaceStopRow({ stop, onCancelReplace, onReplaceLocation }: ReplaceSto
         >
           <X className="size-3.5" strokeWidth={2.2} aria-hidden />
         </button>
-        <DestinationResultsPortal search={replaceSearch} width={320} placement="top" />
       </div>
+      <DestinationResultsPortal search={replaceSearch} width={320} placement="top" />
     </li>
   );
 }

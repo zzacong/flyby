@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { searchLocations } from "@/data/locations";
+import { COMPACT_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { LocationOption } from "@/types";
 
 const MAX_RESULTS = 7;
@@ -191,12 +192,96 @@ interface DestinationResultsPortalProps {
   placement?: "top" | "bottom";
 }
 
+function DestinationResultsBody({ search }: { search: DestinationSearch }) {
+  if (search.results.length === 0) {
+    return (
+      <p className="px-3 py-3 font-bricolage text-xs font-medium text-ink-muted" role="status">
+        No matches for “{search.query.trim()}”. Try a city or country name.
+      </p>
+    );
+  }
+
+  return (
+    <ul
+      ref={search.setListRef}
+      id={search.listboxId}
+      role="listbox"
+      aria-label="Destination suggestions"
+      className="editor-scroll max-h-72 overflow-y-auto"
+    >
+      {search.results.map((location, index) => {
+        const optionId = `${search.listboxId}-opt-${index}`;
+        const isActive = index === search.activeIndex;
+        return (
+          <li
+            key={location.id}
+            id={optionId}
+            role="option"
+            aria-selected={isActive}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseEnter={() => search.setHighlighted(index)}
+            onClick={() => search.selectLocation(location)}
+            className={cn(
+              "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 transition-colors sm:px-2.5 sm:py-2",
+              isActive ? OPTION_ACTIVE_CLASS : OPTION_IDLE_CLASS,
+            )}
+          >
+            <span
+              aria-hidden
+              className="w-7 shrink-0 text-center font-emoji text-[20px] leading-none"
+            >
+              {location.flag}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-bricolage text-[15px] font-bold tracking-tight">
+                {location.name}
+              </span>
+              <span
+                className={cn(
+                  "mt-0.5 block truncate font-bricolage text-[11.5px] font-medium",
+                  isActive ? "text-ink/70" : "text-ink-muted",
+                )}
+              >
+                {location.isCity ? location.country : location.countryCode}
+              </span>
+            </span>
+            <span
+              className={cn(
+                "shrink-0 rounded-full px-1.5 py-0.5 font-bricolage text-[9.5px] font-extrabold tracking-[0.08em] uppercase",
+                isActive ? "bg-cream text-ink" : "bg-ink text-white",
+              )}
+            >
+              {location.isCity ? "City" : "Country"}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function DestinationResultsPortal({
   search,
   width,
   placement = "bottom",
 }: DestinationResultsPortalProps) {
+  const isCompact = useMediaQuery(COMPACT_VIEWPORT_QUERY);
+
   if (typeof document === "undefined" || !search.showPanel) return null;
+
+  // On phones, keep suggestions in flow under the input so they stay attached
+  // through scroll and the iOS keyboard instead of floating at a stale anchor.
+  if (isCompact) {
+    return (
+      <div
+        data-destination-panel={search.listboxId}
+        className={cn("popover-enter relative z-50 mt-2 w-full overflow-hidden", PANEL_CLASS)}
+      >
+        <DestinationResultsBody search={search} />
+      </div>
+    );
+  }
+
   const rect = search.anchorBox;
   if (!rect) return null;
 
@@ -213,67 +298,7 @@ export function DestinationResultsPortal({
       style={style}
       className={cn("fixed z-96 overflow-hidden", PANEL_CLASS)}
     >
-      {search.results.length > 0 ? (
-        <ul
-          ref={search.setListRef}
-          id={search.listboxId}
-          role="listbox"
-          aria-label="Destination suggestions"
-          className="editor-scroll max-h-77 overflow-y-auto"
-        >
-          {search.results.map((location, index) => {
-            const optionId = `${search.listboxId}-opt-${index}`;
-            const isActive = index === search.activeIndex;
-            return (
-              <li
-                key={location.id}
-                id={optionId}
-                role="option"
-                aria-selected={isActive}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => search.setHighlighted(index)}
-                onClick={() => search.selectLocation(location)}
-                className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 transition-colors",
-                  isActive ? OPTION_ACTIVE_CLASS : OPTION_IDLE_CLASS,
-                )}
-              >
-                <span
-                  aria-hidden
-                  className="w-7 shrink-0 text-center font-emoji text-[20px] leading-none"
-                >
-                  {location.flag}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bricolage text-[15px] font-bold tracking-tight">
-                    {location.name}
-                  </span>
-                  <span
-                    className={cn(
-                      "mt-0.5 block truncate font-bricolage text-[11.5px] font-medium",
-                      isActive ? "text-ink/70" : "text-ink-muted",
-                    )}
-                  >
-                    {location.isCity ? location.country : location.countryCode}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-1.5 py-0.5 font-bricolage text-[9.5px] font-extrabold tracking-[0.08em] uppercase",
-                    isActive ? "bg-cream text-ink" : "bg-ink text-white",
-                  )}
-                >
-                  {location.isCity ? "City" : "Country"}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="px-3 py-3 font-bricolage text-xs font-medium text-ink-muted" role="status">
-          No matches for “{search.query.trim()}”. Try a city or country name.
-        </p>
-      )}
+      <DestinationResultsBody search={search} />
     </div>,
     document.body,
   );
