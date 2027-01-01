@@ -10,6 +10,7 @@ import {
   GripVertical,
   MapPin,
   Moon,
+  Pencil,
   Plus,
   Route,
   Scan,
@@ -479,7 +480,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
             flyby<span className="text-[#FF5238]">.</span>
           </span>
           <span className="ml-1 hidden rounded-full bg-[#11234A] px-3 py-1.5 text-[10.5px] leading-none font-bold tracking-[-0.01em] whitespace-nowrap text-[#FFFDF7] sm:inline">
-            Trips, cut like a trailer
+            Trips → Reels, in your browser
           </span>
         </div>
 
@@ -525,39 +526,73 @@ export function TripStudio({ model }: { model: StudioModel }) {
         <div className="relative max-xl:contents xl:grid xl:flex-1 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:px-10 xl:pt-1">
           <div className="flex min-w-0 flex-col max-xl:contents xl:pr-6">
             <div className="order-1 px-5 pt-6 sm:px-8 xl:px-0 xl:pt-0">
-              <p className="flex items-center gap-2 text-[13px] leading-none font-bold text-[#11234A]/72">
-                <span aria-hidden className="inline-block h-[3px] w-7 rounded-full bg-[#FF5238]" />
-                Been somewhere good? Make it a reel.
+              <p className="flex flex-wrap items-start gap-x-2 gap-y-1 text-[13px] leading-tight font-bold text-[#11234A]/72">
+                <span
+                  aria-hidden
+                  className="mt-[6.5px] inline-block h-[3px] w-7 shrink-0 rounded-full bg-[#FF5238]"
+                />
+                Been somewhere good? Make it an Instagram Reel.
               </p>
 
-              <div className="studio-compact-title-wrap relative mt-3.5">
-                <textarea
-                  id="trip-video-title"
-                  rows={1}
-                  maxLength={80}
-                  spellCheck={false}
-                  aria-label="Video title"
-                  placeholder="Untitled trip"
-                  title="Click to edit the video title"
-                  value={title}
-                  onChange={(event) => editor.setTitle(event.target.value)}
-                  onKeyDown={blurOnEnterOrEscape}
-                  className="studio-compact-title block field-sizing-content w-full max-w-[11.8ch] resize-none border-0 bg-transparent p-0 text-[clamp(60px,7vw,112px)] leading-[0.85] font-extrabold tracking-[-0.062em] text-[#11234A] caret-[#FF5238] placeholder:text-[#11234A]/25 focus:outline-none"
-                />
-                <svg
-                  aria-hidden
-                  viewBox="0 0 420 14"
-                  preserveAspectRatio="none"
-                  className="pointer-events-none absolute -bottom-2.5 left-0 h-3.5 w-[min(62%,420px)] text-[#FF5238]"
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                <label
+                  htmlFor="trip-video-title"
+                  className="inline-flex cursor-text items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FFD43B] py-1 pr-2.5 pl-1 text-[11px] leading-none font-extrabold text-[#11234A] shadow-[2px_2px_0_#11234A] transition-colors hover:bg-[#FFE27A]"
                 >
-                  <path
-                    d="M3 9.5C68 3.5 150 3 234 6.5c58 2.4 116 2.2 183-1.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="5"
-                    strokeLinecap="round"
+                  <span
+                    aria-hidden
+                    className="grid size-4.5 place-items-center rounded-full bg-[#FF5238] text-white"
+                  >
+                    <Pencil className="size-2.5" strokeWidth={2.6} />
+                  </span>
+                  Ending title
+                </label>
+                <p
+                  id="trip-video-title-hint"
+                  className="text-[12px] leading-tight font-semibold text-[#11234A]/72"
+                >
+                  Click to edit — this is the title on your reel&rsquo;s ending card.
+                </p>
+              </div>
+
+              <div className="studio-compact-title-wrap relative mt-3.5">
+                <span className="studio-compact-title relative inline-block max-w-full align-top text-[clamp(60px,7vw,112px)] leading-none">
+                  <textarea
+                    id="trip-video-title"
+                    rows={1}
+                    maxLength={80}
+                    spellCheck={false}
+                    aria-label="Video title"
+                    aria-describedby="trip-video-title-hint"
+                    placeholder="Untitled trip"
+                    title="Click to edit the ending title"
+                    value={title}
+                    onChange={(event) => editor.setTitle(event.target.value)}
+                    onKeyDown={blurOnEnterOrEscape}
+                    className="studio-compact-title peer block field-sizing-content w-fit max-w-[min(11.8ch,100%)] cursor-text resize-none rounded-[20px] border-2 border-[#11234A] bg-[#FFFDF7] px-[0.1em] pt-[0.03em] pb-[0.1em] text-[clamp(60px,7vw,112px)] leading-[0.85] font-extrabold tracking-[-0.062em] text-[#11234A] caret-[#FF5238] shadow-[4px_4px_0_#11234A] transition-[background-color,box-shadow,transform] duration-150 placeholder:text-[#11234A]/25 hover:-translate-y-0.5 hover:bg-white hover:shadow-[6px_6px_0_#11234A] focus-visible:-translate-y-0.5 focus-visible:bg-white focus-visible:shadow-[6px_6px_0_#11234A] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#FF5238]"
                   />
-                </svg>
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 420 14"
+                    preserveAspectRatio="none"
+                    className="pointer-events-none absolute bottom-[0.07em] left-[0.13em] h-[0.1em] w-[min(62%,420px)] text-[#FF5238]"
+                  >
+                    <path
+                      d="M3 9.5C68 3.5 150 3 234 6.5c58 2.4 116 2.2 183-1.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <label
+                    htmlFor="trip-video-title"
+                    aria-hidden
+                    className="absolute -top-2.5 -right-2.5 grid size-7 -rotate-6 cursor-text place-items-center rounded-full border-2 border-[#11234A] bg-[#FF5238] text-white shadow-[2px_2px_0_#11234A] transition-[transform,background-color,color] duration-150 peer-focus-visible:rotate-3 peer-focus-visible:bg-[#FFD43B] peer-focus-visible:text-[#11234A] hover:rotate-3"
+                  >
+                    <Pencil className="size-3.5" strokeWidth={2.4} aria-hidden />
+                  </label>
+                </span>
               </div>
 
               <div
