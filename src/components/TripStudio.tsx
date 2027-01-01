@@ -72,36 +72,36 @@ const FPS_OPTIONS: readonly { value: ExportFps; label: string }[] = EXPORT_FPS_O
 );
 
 const KIT_LABEL =
-  "text-[9.5px] leading-none font-extrabold tracking-[0.11em] text-[#4C5D82] uppercase";
-const KIT_SEGMENT_GROUP = "inline-flex rounded-full border-2 border-[#11234A] bg-white p-0.5";
+  "text-[9.5px] leading-none font-extrabold tracking-[0.11em] text-ink-muted uppercase";
+const KIT_SEGMENT_GROUP = "inline-flex rounded-full border-2 border-ink bg-white p-0.5";
 
 const CARD_ICON =
-  "grid h-9 w-7 shrink-0 place-items-center rounded-full text-[#11234A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF5238] enabled:hover:bg-[#FFD43B] disabled:cursor-not-allowed disabled:opacity-25";
+  "grid h-9 w-7 shrink-0 place-items-center rounded-full text-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral enabled:hover:bg-sun disabled:cursor-not-allowed disabled:opacity-25";
 
 const CHANGE_BUTTON =
-  "inline-flex h-9 w-7 shrink-0 items-center justify-center rounded-full text-[#11234A]/68 transition-colors hover:bg-[#FFD43B] hover:text-[#11234A] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF5238]";
+  "inline-flex h-9 w-7 shrink-0 items-center justify-center rounded-full text-ink/68 transition-colors hover:bg-sun hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral";
 
 const ROW_FRAME =
-  "relative flex h-11 items-center gap-1 rounded-[13px] border-2 border-[#11234A] bg-[#FFFDF7] pr-1 pl-2 text-[#11234A] shadow-[2px_2px_0_#11234A] transition-[background-color,box-shadow] duration-150";
+  "relative flex h-11 items-center gap-1 rounded-[13px] border-2 border-ink bg-cream pr-1 pl-2 text-ink shadow-stamp-xs transition-[background-color,box-shadow] duration-150";
 
 function EmptyPreview({ onLoadSample }: { onLoadSample: () => void }) {
   return (
-    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#FFD43B] px-6 text-center text-[#11234A]">
-      <span className="grid size-13 place-items-center rounded-full border-2 border-[#11234A] bg-[#FFFDF7] shadow-[3px_3px_0_#11234A]">
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-sun px-6 text-center text-ink">
+      <span className="grid size-13 place-items-center rounded-full border-2 border-ink bg-cream shadow-stamp-sm">
         <Clapperboard className="size-5.5" strokeWidth={1.9} aria-hidden />
       </span>
       <div>
         <p className="text-[29px] leading-[0.95] font-extrabold tracking-[-0.045em]">
           Your reel is a blank postcard.
         </p>
-        <p className="mx-auto mt-2.5 max-w-56 text-[13px] leading-relaxed font-semibold text-[#11234A]/70">
+        <p className="mx-auto mt-2.5 max-w-56 text-[13px] leading-relaxed font-semibold text-ink/70">
           Add a stop to your route, or start with the sample trip.
         </p>
       </div>
       <button
         type="button"
         onClick={onLoadSample}
-        className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-[#11234A] bg-[#FF5238] px-4 text-[13px] font-extrabold text-white shadow-[3px_3px_0_#11234A] transition-transform hover:-translate-y-px active:translate-y-0 active:shadow-none"
+        className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-coral px-4 text-[13px] font-extrabold text-white shadow-stamp-sm transition-transform hover:-translate-y-px active:translate-y-0 active:shadow-none"
       >
         Load sample trip
       </button>
@@ -114,9 +114,9 @@ function AddDestinationSearch({ onAdd }: { onAdd: (location: LocationOption) => 
   const picked = search.results[search.activeIndex] ?? search.results[0];
 
   return (
-    <div ref={search.setAnchorRef} className="relative w-full xl:w-[270px] 2xl:w-[310px]">
-      <div className="flex h-10 items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FFFDF7] py-1 pr-1 pl-3.5 shadow-[2px_2px_0_#11234A] transition-colors focus-within:bg-white">
-        <Plus className="size-4 shrink-0 text-[#FF5238]" strokeWidth={2.5} aria-hidden />
+    <div ref={search.setAnchorRef} className="relative w-full xl:w-67.5 2xl:w-77.5">
+      <div className="flex h-10 items-center gap-1.5 rounded-full border-2 border-ink bg-cream py-1 pr-1 pl-3.5 shadow-stamp-xs transition-colors focus-within:bg-white">
+        <Plus className="size-4 shrink-0 text-coral" strokeWidth={2.5} aria-hidden />
         <input
           ref={search.inputRef}
           type="text"
@@ -133,7 +133,7 @@ function AddDestinationSearch({ onAdd }: { onAdd: (location: LocationOption) => 
           value={search.query}
           onChange={(event) => search.handleChange(event.target.value)}
           onKeyDown={search.handleKeyDown}
-          className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 text-[13.5px] font-bold text-[#11234A] outline-none placeholder:text-[#11234A]/45"
+          className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 text-[13.5px] font-bold text-ink outline-none placeholder:text-ink/45"
         />
         <button
           type="button"
@@ -142,7 +142,7 @@ function AddDestinationSearch({ onAdd }: { onAdd: (location: LocationOption) => 
           }}
           disabled={!picked}
           aria-label="Add destination"
-          className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-[#11234A] bg-[#FF5238] text-white transition-colors hover:bg-[#FFD43B] hover:text-[#11234A] disabled:cursor-default disabled:border-transparent disabled:bg-[#11234A]/10 disabled:text-[#11234A]/30 disabled:hover:bg-[#11234A]/10 disabled:hover:text-[#11234A]/30"
+          className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-coral text-white transition-colors hover:bg-sun hover:text-ink disabled:cursor-default disabled:border-transparent disabled:bg-ink/10 disabled:text-ink/30 disabled:hover:bg-ink/10 disabled:hover:text-ink/30"
         >
           <Plus className="size-3.5" strokeWidth={2.6} aria-hidden />
         </button>
@@ -161,11 +161,11 @@ function TitleField() {
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <label
           htmlFor="trip-video-title"
-          className="inline-flex cursor-text items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FFD43B] py-1 pr-2.5 pl-1 text-[11px] leading-none font-extrabold text-[#11234A] shadow-[2px_2px_0_#11234A] transition-colors hover:bg-[#FFE27A]"
+          className="inline-flex cursor-text items-center gap-1.5 rounded-full border-2 border-ink bg-sun py-1 pr-2.5 pl-1 text-[11px] leading-none font-extrabold text-ink shadow-stamp-xs transition-colors hover:bg-sun-soft"
         >
           <span
             aria-hidden
-            className="grid size-4.5 place-items-center rounded-full bg-[#FF5238] text-white"
+            className="grid size-4.5 place-items-center rounded-full bg-coral text-white"
           >
             <Pencil className="size-2.5" strokeWidth={2.6} />
           </span>
@@ -173,7 +173,7 @@ function TitleField() {
         </label>
         <p
           id="trip-video-title-hint"
-          className="text-[12px] leading-tight font-semibold text-[#11234A]/72"
+          className="text-[12px] leading-tight font-semibold text-ink/72"
         >
           Click to edit — this is the title on your reel&rsquo;s ending card.
         </p>
@@ -193,13 +193,13 @@ function TitleField() {
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={blurOnEnterOrEscape}
-            className="studio-compact-title peer block field-sizing-content w-fit max-w-[min(11.8ch,100%)] cursor-text resize-none rounded-[20px] border-2 border-[#11234A] bg-[#FFFDF7] px-[0.1em] pt-[0.03em] pb-[0.1em] text-[clamp(60px,7vw,112px)] leading-[0.85] font-extrabold tracking-[-0.062em] text-[#11234A] caret-[#FF5238] shadow-[4px_4px_0_#11234A] transition-[background-color,box-shadow,transform] duration-150 placeholder:text-[#11234A]/25 hover:-translate-y-0.5 hover:bg-white hover:shadow-[6px_6px_0_#11234A] focus-visible:-translate-y-0.5 focus-visible:bg-white focus-visible:shadow-[6px_6px_0_#11234A] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#FF5238]"
+            className="studio-compact-title peer block field-sizing-content w-fit max-w-[min(11.8ch,100%)] cursor-text resize-none rounded-[20px] border-2 border-ink bg-cream px-[0.1em] pt-[0.03em] pb-[0.1em] text-[clamp(60px,7vw,112px)] leading-[0.85] font-extrabold tracking-[-0.062em] text-ink caret-coral shadow-stamp-md transition-[background-color,box-shadow,transform] duration-150 placeholder:text-ink/25 hover:-translate-y-0.5 hover:bg-white hover:shadow-stamp-xl focus-visible:-translate-y-0.5 focus-visible:bg-white focus-visible:shadow-stamp-xl focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-coral"
           />
           <svg
             aria-hidden
             viewBox="0 0 420 14"
             preserveAspectRatio="none"
-            className="pointer-events-none absolute bottom-[0.07em] left-[0.13em] h-[0.1em] w-[min(62%,420px)] text-[#FF5238]"
+            className="pointer-events-none absolute bottom-[0.07em] left-[0.13em] h-[0.1em] w-[min(62%,420px)] text-coral"
           >
             <path
               d="M3 9.5C68 3.5 150 3 234 6.5c58 2.4 116 2.2 183-1.5"
@@ -212,7 +212,7 @@ function TitleField() {
           <label
             htmlFor="trip-video-title"
             aria-hidden
-            className="absolute -top-2.5 -right-2.5 grid size-7 -rotate-6 cursor-text place-items-center rounded-full border-2 border-[#11234A] bg-[#FF5238] text-white shadow-[2px_2px_0_#11234A] transition-[transform,background-color,color] duration-150 peer-focus-visible:rotate-3 peer-focus-visible:bg-[#FFD43B] peer-focus-visible:text-[#11234A] hover:rotate-3"
+            className="absolute -top-2.5 -right-2.5 grid size-7 -rotate-6 cursor-text place-items-center rounded-full border-2 border-ink bg-coral text-white shadow-stamp-xs transition-[transform,background-color,color] duration-150 peer-focus-visible:rotate-3 peer-focus-visible:bg-sun peer-focus-visible:text-ink hover:rotate-3"
           >
             <Pencil className="size-3.5" strokeWidth={2.4} aria-hidden />
           </label>
@@ -238,11 +238,7 @@ function ReplaceStopRow({ stop, onCancelReplace, onReplaceLocation }: ReplaceSto
   return (
     <li className="min-w-0">
       <div ref={replaceSearch.setAnchorRef} className={`${ROW_FRAME} gap-1.5 pr-1 pl-2.5`}>
-        <ArrowLeftRight
-          className="size-3.5 shrink-0 text-[#11234A]/55"
-          strokeWidth={2.2}
-          aria-hidden
-        />
+        <ArrowLeftRight className="size-3.5 shrink-0 text-ink/55" strokeWidth={2.2} aria-hidden />
         <input
           ref={replaceSearch.inputRef}
           type="text"
@@ -259,13 +255,13 @@ function ReplaceStopRow({ stop, onCancelReplace, onReplaceLocation }: ReplaceSto
           value={replaceSearch.query}
           onChange={(event) => replaceSearch.handleChange(event.target.value)}
           onKeyDown={replaceSearch.handleKeyDown}
-          className="h-7 min-w-0 flex-1 rounded-full border-2 border-[#11234A] bg-[#FFD43B] px-2.5 text-[12.5px] font-bold text-[#11234A] outline-none placeholder:text-[#11234A]/50 focus:bg-white"
+          className="h-7 min-w-0 flex-1 rounded-full border-2 border-ink bg-sun px-2.5 text-[12.5px] font-bold text-ink outline-none placeholder:text-ink/50 focus:bg-white"
         />
         <button
           type="button"
           onClick={onCancelReplace}
           aria-label="Cancel replacing destination"
-          className="grid size-7 shrink-0 place-items-center rounded-full text-[#11234A]/55 transition-colors hover:bg-[#FFD43B] hover:text-[#11234A]"
+          className="grid size-7 shrink-0 place-items-center rounded-full text-ink/55 transition-colors hover:bg-sun hover:text-ink"
         >
           <X className="size-3.5" strokeWidth={2.2} aria-hidden />
         </button>
@@ -383,31 +379,31 @@ const StopRow = memo(function StopRow({
       {dropEdge === "before" && (
         <span
           aria-hidden
-          className="absolute -top-1.5 right-2 left-2 z-20 h-1 rounded-full bg-[#11234A] shadow-[0_0_0_2px_#FFFDF7] md:top-1.5 md:right-auto md:bottom-1.5 md:left-[-7px] md:h-auto md:w-1"
+          className="absolute -top-1.5 right-2 left-2 z-20 h-1 rounded-full bg-ink shadow-cream-ring md:top-1.5 md:right-auto md:bottom-1.5 md:-left-1.75 md:h-auto md:w-1"
         />
       )}
       {dropEdge === "after" && (
         <span
           aria-hidden
-          className="absolute right-2 -bottom-2 left-2 z-20 h-1 rounded-full bg-[#11234A] shadow-[0_0_0_2px_#FFFDF7] md:top-1.5 md:right-[-7px] md:bottom-1.5 md:left-auto md:h-auto md:w-1"
+          className="absolute right-2 -bottom-2 left-2 z-20 h-1 rounded-full bg-ink shadow-cream-ring md:top-1.5 md:-right-1.75 md:bottom-1.5 md:left-auto md:h-auto md:w-1"
         />
       )}
 
       <div
         className={cn(
           ROW_FRAME,
-          isActive ? "bg-[#FFD43B] shadow-[3px_3px_0_#11234A]" : "hover:bg-white",
+          isActive ? "bg-sun shadow-stamp-sm" : "hover:bg-white",
           isNew && "row-enter",
         )}
       >
-        <span aria-hidden className="hidden shrink-0 cursor-grab text-[#11234A]/25 2xl:block">
+        <span aria-hidden className="hidden shrink-0 cursor-grab text-ink/25 2xl:block">
           <GripVertical className="size-3.5" strokeWidth={2.2} />
         </span>
 
         <span aria-hidden className="w-5 shrink-0 text-center text-[17px] leading-none">
           {stop.flag}
         </span>
-        <span className="shrink-0 font-dm-mono text-[9px] leading-none text-[#11234A]/45 tabular-nums">
+        <span className="shrink-0 font-dm-mono text-[9px] leading-none text-ink/45 tabular-nums">
           {String(index + 1).padStart(2, "0")}
         </span>
 
@@ -417,13 +413,13 @@ const StopRow = memo(function StopRow({
           aria-label={`Preview stop ${index + 1}: ${stop.name}${stop.country ? `, ${stop.country}` : ""}`}
           aria-current={isActive ? "true" : undefined}
           title={stop.country ? `${stop.name}, ${stop.country}` : stop.name}
-          className="flex min-w-0 flex-1 cursor-pointer flex-col items-start justify-center rounded-md px-1 text-left leading-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF5238] md:flex-row md:items-baseline md:justify-start md:gap-1.5"
+          className="flex min-w-0 flex-1 cursor-pointer flex-col items-start justify-center rounded-md px-1 text-left leading-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral md:flex-row md:items-baseline md:justify-start md:gap-1.5"
         >
           <span className="block max-w-full truncate text-[15px] leading-[1.05] font-extrabold tracking-[-0.03em]">
             {stop.name}
           </span>
           {stop.country && (
-            <span className="block max-w-full truncate text-[9.5px] leading-[1.15] font-bold text-[#11234A]/50 md:hidden 2xl:inline 2xl:text-[11px] 2xl:leading-none 2xl:font-semibold 2xl:text-[#11234A]/55">
+            <span className="block max-w-full truncate text-[9.5px] leading-[1.15] font-bold text-ink/50 md:hidden 2xl:inline 2xl:text-[11px] 2xl:leading-none 2xl:font-semibold 2xl:text-ink/55">
               {stop.country}
             </span>
           )}
@@ -443,10 +439,10 @@ const StopRow = memo(function StopRow({
                 : `Add month for ${stop.name}`
             }
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] leading-none font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#11234A]",
+              "inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] leading-none font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
               hasTime
-                ? "bg-[#11234A] text-white hover:bg-[#2A3E6B]"
-                : "bg-[#11234A]/8 text-[#11234A]/55 hover:bg-[#11234A] hover:text-white",
+                ? "bg-ink text-white hover:bg-ink-soft"
+                : "bg-ink/8 text-ink/55 hover:bg-ink hover:text-white",
             )}
           >
             {hasTime ? (
@@ -506,7 +502,7 @@ const StopRow = memo(function StopRow({
             onClick={() => onRemove(stop.id)}
             title="Remove stop"
             aria-label={`Remove ${stop.name}`}
-            className={cn(CARD_ICON, "enabled:hover:bg-[#FF5238] enabled:hover:text-white")}
+            className={cn(CARD_ICON, "enabled:hover:bg-coral enabled:hover:text-white")}
           >
             <Trash2 className="size-3.25" strokeWidth={2} aria-hidden />
           </button>
@@ -532,39 +528,35 @@ export function TripStudio({ model }: { model: StudioModel }) {
   const resolution = EXPORT_RESOLUTIONS[exportResolution];
   const rangeStyle = {
     "--range-progress": `${speedProgress}%`,
-    "--range-fill": "#FF5238",
-    "--range-track": "rgba(17,35,74,0.16)",
-    "--range-thumb": "#FF5238",
-    "--range-ring": "#11234A",
   } as CSSProperties;
   const progressPct = total > 0 ? (safeTime / total) * 100 : 0;
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[linear-gradient(180deg,#C9E9FF_0%,#A9DAFF_52%,#8DCEFF_100%)] font-bricolage text-[#11234A] selection:bg-[#FFD43B] selection:text-[#11234A]">
+    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-linear-to-b from-sky-top via-sky-mid to-sky-bottom font-bricolage text-ink selection:bg-sun selection:text-ink">
       <div
         aria-hidden
-        className="studio-dot-grid pointer-events-none absolute top-24 left-0 h-[430px] w-[580px] [mask-image:linear-gradient(90deg,#000_0%,transparent_86%)] opacity-45"
+        className="studio-dot-grid pointer-events-none absolute top-24 left-0 h-107.5 w-145 mask-[linear-gradient(90deg,#000_0%,transparent_86%)] opacity-45"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute top-[-190px] right-[-170px] hidden size-[660px] rounded-full bg-[#FFE27A]/45 md:block xl:top-[-150px] xl:right-[-100px] xl:size-[610px]"
+        className="pointer-events-none absolute -top-47.5 -right-42.5 hidden size-165 rounded-full bg-sun-soft/45 md:block xl:-top-37.5 xl:-right-25 xl:size-152.5"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute top-[-125px] right-[-105px] hidden size-[520px] rounded-full bg-[#FFD43B] shadow-[inset_0_0_0_2px_rgba(17,35,74,0.1)] md:block xl:top-[-95px] xl:right-[-36px] xl:size-[490px]"
+        className="pointer-events-none absolute -top-31.25 -right-26.25 hidden size-130 rounded-full bg-sun shadow-sun-ring md:block xl:-top-23.75 xl:-right-9 xl:size-122.5"
       />
 
-      <header className="relative z-30 flex shrink-0 items-center justify-between gap-4 px-5 pt-5 sm:px-8 xl:h-[70px] xl:px-10 xl:py-0">
+      <header className="relative z-30 flex shrink-0 items-center justify-between gap-4 px-5 pt-5 sm:px-8 xl:h-17.5 xl:px-10 xl:py-0">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid size-9 shrink-0 -rotate-6 place-items-center rounded-full border-2 border-[#11234A] bg-[#FFD43B] shadow-[2px_2px_0_#11234A]">
+          <span className="grid size-9 shrink-0 -rotate-6 place-items-center rounded-full border-2 border-ink bg-sun shadow-stamp-xs">
             <svg viewBox="0 0 24 24" className="size-4.5" aria-hidden>
-              <path d="M21 3 3 10.2l6.6 2.7L16 5.5l-4.4 8.3 6.5 2.8L21 3Z" fill="#11234A" />
+              <path d="M21 3 3 10.2l6.6 2.7L16 5.5l-4.4 8.3 6.5 2.8L21 3Z" className="fill-ink" />
             </svg>
           </span>
           <span className="text-[25px] leading-none font-extrabold tracking-[-0.06em] whitespace-nowrap">
-            flyby<span className="text-[#FF5238]">.</span>
+            flyby<span className="text-coral">.</span>
           </span>
-          <span className="ml-1 hidden rounded-full bg-[#11234A] px-3 py-1.5 text-[10.5px] leading-none font-bold tracking-[-0.01em] whitespace-nowrap text-[#FFFDF7] sm:inline">
+          <span className="ml-1 hidden rounded-full bg-ink px-3 py-1.5 text-[10.5px] leading-none font-bold tracking-[-0.01em] whitespace-nowrap text-cream sm:inline">
             Trips → Reels, in your browser
           </span>
         </div>
@@ -574,12 +566,12 @@ export function TripStudio({ model }: { model: StudioModel }) {
             role="status"
             aria-live="polite"
             title="Your trip is saved in this browser"
-            className="hidden items-center gap-1.5 rounded-full bg-white/55 px-3 py-1.5 text-[#11234A]/75 sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-full bg-white/55 px-3 py-1.5 text-ink/75 sm:inline-flex"
           >
-            <span aria-hidden className="size-1.5 rounded-full bg-[#12A150]" />
+            <span aria-hidden className="size-1.5 rounded-full bg-success" />
             Saved locally
           </span>
-          <span className="rounded-full border-2 border-[#11234A] bg-[#FFFDF7] px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-[2px_2px_0_#11234A]">
+          <span className="rounded-full border-2 border-ink bg-cream px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs">
             9:16 / {exportFps} FPS
           </span>
         </div>
@@ -595,7 +587,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
           <path
             d="M-40 310 C 210 145, 460 315, 730 220 S 1110 55, 1490 195"
             fill="none"
-            stroke="#FF5238"
+            className="stroke-coral"
             strokeWidth="2.5"
             strokeDasharray="3 13"
             strokeLinecap="round"
@@ -603,7 +595,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
           />
           <path
             d="M1218 124c18-16 38-15 51 4-16 3-33 1-51-4Zm-12 21c21 1 37 11 43 33-19-1-34-12-43-33Z"
-            fill="#FF5238"
+            className="fill-coral"
             opacity="0.75"
           />
         </svg>
@@ -611,10 +603,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
         <div className="relative max-xl:contents xl:grid xl:flex-1 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:px-10 xl:pt-1">
           <div className="flex min-w-0 flex-col max-xl:contents xl:pr-6">
             <div className="order-1 px-5 pt-6 sm:px-8 xl:px-0 xl:pt-0">
-              <p className="flex flex-wrap items-start gap-x-2 gap-y-1 text-[13px] leading-tight font-bold text-[#11234A]/72">
+              <p className="flex flex-wrap items-start gap-x-2 gap-y-1 text-[13px] leading-tight font-bold text-ink/72">
                 <span
                   aria-hidden
-                  className="mt-[6.5px] inline-block h-[3px] w-7 shrink-0 rounded-full bg-[#FF5238]"
+                  className="mt-[6.5px] inline-block h-0.75 w-7 shrink-0 rounded-full bg-coral"
                 />
                 Been somewhere good? Make it an Instagram Reel.
               </p>
@@ -625,16 +617,16 @@ export function TripStudio({ model }: { model: StudioModel }) {
                 aria-live="polite"
                 className="studio-compact-stats relative z-2 mt-7 flex flex-wrap items-center gap-2.5 lg:mt-8"
               >
-                <span className="inline-flex -rotate-2 items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FFFDF7] px-3.5 py-1.5 text-[12.5px] leading-none font-bold shadow-[3px_3px_0_#11234A]">
+                <span className="inline-flex -rotate-2 items-center gap-1.5 rounded-full border-2 border-ink bg-cream px-3.5 py-1.5 text-[12.5px] leading-none font-bold shadow-stamp-sm">
                   <MapPin className="size-3.5" strokeWidth={2.2} aria-hidden />
                   <span className="tabular-nums">{stopCount}</span>{" "}
                   {stopCount === 1 ? "stop" : "stops"}
                 </span>
-                <span className="inline-flex rotate-1 items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FFD43B] px-3.5 py-1.5 text-[12.5px] leading-none font-bold shadow-[3px_3px_0_#11234A]">
+                <span className="inline-flex rotate-1 items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-3.5 py-1.5 text-[12.5px] leading-none font-bold shadow-stamp-sm">
                   <Route className="size-3.5" strokeWidth={2.2} aria-hidden />
                   <span className="tabular-nums">{distanceKm}</span> km
                 </span>
-                <span className="inline-flex -rotate-1 items-center gap-1.5 rounded-full border-2 border-[#11234A] bg-[#FF5238] px-3.5 py-1.5 text-[12.5px] leading-none font-bold text-white shadow-[3px_3px_0_#11234A]">
+                <span className="inline-flex -rotate-1 items-center gap-1.5 rounded-full border-2 border-ink bg-coral px-3.5 py-1.5 text-[12.5px] leading-none font-bold text-white shadow-stamp-sm">
                   <Clapperboard className="size-3.5" strokeWidth={2.2} aria-hidden />
                   <span className="tabular-nums">{formatReelLength(total)}</span> reel
                 </span>
@@ -643,23 +635,23 @@ export function TripStudio({ model }: { model: StudioModel }) {
 
             <section
               aria-label="Route stops"
-              className="studio-compact-route relative z-20 order-2 mt-7 border-t-[3px] border-[#11234A] bg-[#FF5238] px-4 pt-5 pb-14 sm:px-8 xl:mt-4 xl:rounded-[22px] xl:border-2 xl:px-4 xl:pt-4 xl:pb-4 xl:shadow-[5px_5px_0_#11234A]"
+              className="studio-compact-route relative z-20 order-2 mt-7 border-t-[3px] border-ink bg-coral px-4 pt-5 pb-14 sm:px-8 xl:mt-4 xl:rounded-[22px] xl:border-2 xl:px-4 xl:pt-4 xl:pb-4 xl:shadow-stamp-lg"
             >
               <div
                 aria-hidden
-                className="airmail-band absolute inset-x-0 -top-[11px] h-[11px] border-t-2 border-[#11234A] xl:hidden"
+                className="airmail-band absolute inset-x-0 -top-2.75 h-2.75 border-t-2 border-ink xl:hidden"
               />
 
               <div ref={editor.addInputFocusRef} className="relative">
                 <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[#FFFDF7]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-cream">
                     <h2 className="text-[21px] leading-none font-extrabold tracking-[-0.04em]">
                       Your route
                     </h2>
-                    <span className="rounded-full border-2 border-[#11234A] bg-[#FFD43B] px-2.5 py-1 text-[10.5px] leading-none font-extrabold text-[#11234A]">
+                    <span className="rounded-full border-2 border-ink bg-sun px-2.5 py-1 text-[10.5px] leading-none font-extrabold text-ink">
                       {stopCount} {stopCount === 1 ? "stop" : "stops"}
                     </span>
-                    <span className="text-[11.5px] leading-tight font-semibold text-[#FFFDF7]/88">
+                    <span className="text-[11.5px] leading-tight font-semibold text-cream/88">
                       Drag a row, or use ↑ ↓ to reorder.
                     </span>
                   </div>
@@ -707,7 +699,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                     ))}
                   </ul>
                 ) : (
-                  <div className="mt-3 rounded-[20px] border-2 border-dashed border-[#FFFDF7]/75 bg-[#E9482F] px-4 py-5 text-[13px] leading-relaxed font-bold text-[#FFFDF7]/95">
+                  <div className="mt-3 rounded-[20px] border-2 border-dashed border-cream/75 bg-coral-deep px-4 py-5 text-[13px] leading-relaxed font-bold text-cream/95">
                     No stops yet. Add a destination above, or load the sample trip to see the whole
                     route.
                   </div>
@@ -715,14 +707,14 @@ export function TripStudio({ model }: { model: StudioModel }) {
               </div>
             </section>
 
-            <div className="studio-compact-kit relative z-2 order-4 mx-5 mt-7 mb-2 rounded-[24px] border-2 border-[#11234A] bg-[#FFFDF7] p-4 shadow-[5px_5px_0_#11234A] sm:mx-8 xl:mx-0 xl:mt-4 xl:mb-0">
+            <div className="studio-compact-kit relative z-2 order-4 mx-5 mt-7 mb-2 rounded-3xl border-2 border-ink bg-cream p-4 shadow-stamp-lg sm:mx-8 xl:mx-0 xl:mt-4 xl:mb-0">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-3.5">
                 <div>
                   <span className={cn("mb-1.5 block", KIT_LABEL)}>Look</span>
                   <div
                     role="group"
                     aria-label="Look"
-                    className="inline-flex rounded-full border-2 border-[#11234A] bg-[#FFD43B] p-0.5"
+                    className="inline-flex rounded-full border-2 border-ink bg-sun p-0.5"
                   >
                     {THEME_OPTIONS.map((option) => {
                       const pressed = theme === option.value;
@@ -733,10 +725,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                           aria-pressed={pressed}
                           onClick={() => editor.setTheme(option.value)}
                           className={cn(
-                            "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5238]",
+                            "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral",
                             pressed
-                              ? "bg-[#11234A] text-white shadow-[0_1px_0_rgba(255,255,255,0.18)]"
-                              : "text-[#11234A] hover:bg-white/35",
+                              ? "bg-ink text-white shadow-sheen"
+                              : "text-ink hover:bg-white/35",
                           )}
                         >
                           {option.value === "daylight" ? (
@@ -756,7 +748,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   <div
                     role="group"
                     aria-label="Pace"
-                    className="inline-flex rounded-full border-2 border-[#11234A] bg-white p-0.5"
+                    className="inline-flex rounded-full border-2 border-ink bg-white p-0.5"
                   >
                     {PACE_OPTIONS.map((option) => {
                       const isSelected = activePace === option.value;
@@ -767,10 +759,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                           aria-pressed={isSelected}
                           onClick={() => editor.setPace(option.value)}
                           className={cn(
-                            "h-8 rounded-full px-2.5 text-[12px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5238]",
+                            "h-8 rounded-full px-2.5 text-[12px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral",
                             isSelected
-                              ? "bg-[#FF5238] text-white"
-                              : "text-[#11234A]/70 hover:bg-[#FFD43B]/55 hover:text-[#11234A]",
+                              ? "bg-coral text-white"
+                              : "text-ink/70 hover:bg-sun/55 hover:text-ink",
                           )}
                         >
                           {option.label}
@@ -780,7 +772,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   </div>
                 </div>
 
-                <div className="min-w-[168px] flex-1">
+                <div className="min-w-42 flex-1">
                   <div className="mb-0.5 flex items-center justify-between gap-2">
                     <span className={KIT_LABEL}>Speed</span>
                     <button
@@ -796,8 +788,8 @@ export function TripStudio({ model }: { model: StudioModel }) {
                       className={cn(
                         "rounded-full px-1.5 py-0.5 font-dm-mono text-[10px] leading-none font-medium tabular-nums transition-colors",
                         speedScale === 1
-                          ? "cursor-default text-[#11234A]"
-                          : "bg-[#FFD43B] text-[#11234A] hover:bg-[#FFE27A]",
+                          ? "cursor-default text-ink"
+                          : "bg-sun text-ink hover:bg-sun-soft",
                       )}
                     >
                       {speedScale.toFixed(1)}×
@@ -815,11 +807,11 @@ export function TripStudio({ model }: { model: StudioModel }) {
                     className="speed-range"
                     style={rangeStyle}
                   />
-                  <SpeedTickLabels className="mt-0.5 font-dm-mono text-[#11234A]/50" />
+                  <SpeedTickLabels className="mt-0.5 font-dm-mono text-ink/50" />
                 </div>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-[#11234A]/14 pt-2.5">
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink/14 pt-2.5">
                 <div className="flex items-center gap-2">
                   <span className={KIT_LABEL}>Quality</span>
                   <div role="group" aria-label="Export resolution" className={KIT_SEGMENT_GROUP}>
@@ -833,10 +825,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                           disabled={model.exporting}
                           onClick={() => editor.setExportResolution(option.value)}
                           className={cn(
-                            "h-7 rounded-full px-2.5 text-[11.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5238] disabled:cursor-not-allowed disabled:opacity-45",
+                            "h-7 rounded-full px-2.5 text-[11.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-not-allowed disabled:opacity-45",
                             pressed
-                              ? "bg-[#11234A] text-white"
-                              : "text-[#11234A]/65 hover:bg-[#FFD43B]/55 hover:text-[#11234A]",
+                              ? "bg-ink text-white"
+                              : "text-ink/65 hover:bg-sun/55 hover:text-ink",
                           )}
                         >
                           {option.label}
@@ -859,10 +851,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                           disabled={model.exporting}
                           onClick={() => editor.setExportFps(option.value)}
                           className={cn(
-                            "h-7 rounded-full px-2.5 text-[11.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5238] disabled:cursor-not-allowed disabled:opacity-45",
+                            "h-7 rounded-full px-2.5 text-[11.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-not-allowed disabled:opacity-45",
                             pressed
-                              ? "bg-[#11234A] text-white"
-                              : "text-[#11234A]/65 hover:bg-[#FFD43B]/55 hover:text-[#11234A]",
+                              ? "bg-ink text-white"
+                              : "text-ink/65 hover:bg-sun/55 hover:text-ink",
                           )}
                         >
                           {option.label}
@@ -872,12 +864,12 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   </div>
                 </div>
 
-                <span className="ml-auto hidden font-dm-mono text-[9.5px] leading-none text-[#11234A]/45 sm:inline">
+                <span className="ml-auto hidden font-dm-mono text-[9.5px] leading-none text-ink/45 sm:inline">
                   {resolution.width}×{resolution.height}
                 </span>
               </div>
 
-              <div className="mt-3 border-t-2 border-dashed border-[#11234A]/14 pt-3">
+              <div className="mt-3 border-t-2 border-dashed border-ink/14 pt-3">
                 {model.exporting ? (
                   <div role="group" aria-label="Exporting video">
                     <div className="flex items-center justify-between gap-3 text-[12px] font-extrabold">
@@ -885,7 +877,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                       <button
                         type="button"
                         onClick={model.onCancelExport}
-                        className="text-[11.5px] font-bold text-[#11234A]/60 underline underline-offset-4 hover:text-[#11234A]"
+                        className="text-[11.5px] font-bold text-ink/60 underline underline-offset-4 hover:text-ink"
                       >
                         Cancel
                       </button>
@@ -896,10 +888,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={clampedPercent}
-                      className="mt-2 h-2.5 overflow-hidden rounded-full border-2 border-[#11234A] bg-white"
+                      className="mt-2 h-2.5 overflow-hidden rounded-full border-2 border-ink bg-white"
                     >
                       <div
-                        className="h-full rounded-full bg-[#FF5238] transition-[width] duration-200 ease-out"
+                        className="h-full rounded-full bg-coral transition-[width] duration-200 ease-out"
                         style={{ width: `${clampedPercent}%` }}
                       />
                     </div>
@@ -911,7 +903,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                       onClick={editor.handleExportClick}
                       disabled={stopCount === 0}
                       title={stopCount === 0 ? "Add a stop before exporting" : undefined}
-                      className="inline-flex h-11 min-w-[188px] flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#11234A] bg-[#FF5238] px-5 text-[14px] leading-none font-extrabold text-white shadow-[3px_3px_0_#11234A] transition-all hover:-translate-y-px hover:bg-[#FF644C] active:translate-y-0 active:shadow-none disabled:cursor-not-allowed disabled:border-[#11234A]/20 disabled:bg-[#11234A]/10 disabled:text-[#11234A]/35 disabled:shadow-none disabled:hover:translate-y-0"
+                      className="inline-flex h-11 min-w-47 flex-1 items-center justify-center gap-2 rounded-full border-2 border-ink bg-coral px-5 text-[14px] leading-none font-extrabold text-white shadow-stamp-sm transition-all hover:-translate-y-px hover:bg-coral-bright active:translate-y-0 active:shadow-none disabled:cursor-not-allowed disabled:border-ink/20 disabled:bg-ink/10 disabled:text-ink/35 disabled:shadow-none disabled:hover:translate-y-0"
                     >
                       <Download className="size-4 shrink-0" strokeWidth={2.4} aria-hidden />
                       Export 9:16 MP4
@@ -922,10 +914,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                       title="Preview Instagram Reels safe zones (never baked into export)"
                       onClick={() => editor.setShowSafeZones(!showSafeZones)}
                       className={cn(
-                        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-[#11234A] px-3.5 text-[12.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5238]",
+                        "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-ink px-3.5 text-[12.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral",
                         showSafeZones
-                          ? "bg-[#FFD43B] text-[#11234A] shadow-[2px_2px_0_#11234A]"
-                          : "bg-white text-[#11234A]/65 hover:bg-[#FFD43B]/45 hover:text-[#11234A]",
+                          ? "bg-sun text-ink shadow-stamp-xs"
+                          : "bg-white text-ink/65 hover:bg-sun/45 hover:text-ink",
                       )}
                     >
                       <Scan className="size-3.75" strokeWidth={2} aria-hidden />
@@ -934,7 +926,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   </div>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-bold text-[#11234A]/55">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-bold text-ink/55">
                   <span>
                     {stopCount} {stopCount === 1 ? "stop" : "stops"} / {formatClock(total)} /{" "}
                     {resolution.width}×{resolution.height} / {exportFps} fps
@@ -943,7 +935,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                     <button
                       type="button"
                       onClick={editor.handleLoadSample}
-                      className="underline decoration-[#11234A]/25 underline-offset-4 transition-colors hover:text-[#11234A] hover:decoration-[#FF5238]"
+                      className="underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ink hover:decoration-coral"
                     >
                       Load sample
                     </button>
@@ -951,7 +943,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                       type="button"
                       onClick={editor.handleClear}
                       disabled={stopCount === 0}
-                      className="underline decoration-[#11234A]/25 underline-offset-4 transition-colors hover:text-[#11234A] hover:decoration-[#FF5238] disabled:cursor-default disabled:opacity-35 disabled:hover:text-[#11234A]/55"
+                      className="underline decoration-ink/25 underline-offset-4 transition-colors hover:text-ink hover:decoration-coral disabled:cursor-default disabled:opacity-35 disabled:hover:text-ink/55"
                     >
                       Clear
                     </button>
@@ -961,17 +953,17 @@ export function TripStudio({ model }: { model: StudioModel }) {
             </div>
           </div>
 
-          <div className="relative order-3 flex min-w-0 flex-col items-center justify-center px-5 pt-9 pb-2 sm:px-8 xl:order-none xl:h-full xl:px-0 xl:pt-0 xl:pb-0 xl:pl-4">
+          <div className="relative order-3 flex min-w-0 flex-col items-center justify-center px-5 pt-9 pb-2 sm:px-8 xl:order-0 xl:h-full xl:px-0 xl:pt-0 xl:pb-0 xl:pl-4">
             <div
               aria-hidden
-              className="absolute top-1/2 left-1/2 hidden size-[min(74vh,620px)] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-[#11234A]/18 xl:block"
+              className="absolute top-1/2 left-1/2 hidden size-[min(74vh,620px)] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-ink/18 xl:block"
             />
 
             <div className="relative z-2 flex flex-col items-center">
-              <div className="relative rotate-[2.2deg] rounded-[30px] border-[3px] border-[#11234A] bg-[#11234A] p-1.5 shadow-[11px_13px_0_#11234A] transition-transform duration-300 hover:rotate-[1deg]">
+              <div className="relative rotate-[2.2deg] rounded-[30px] border-[3px] border-ink bg-ink p-1.5 shadow-reel transition-transform duration-300 hover:rotate-1">
                 <span
                   aria-hidden
-                  className="absolute -top-5 -left-5 z-20 grid size-16 -rotate-[14deg] place-items-center rounded-full border-2 border-[#11234A] bg-[#FFD43B] text-center shadow-[3px_3px_0_#11234A]"
+                  className="absolute -top-5 -left-5 z-20 grid size-16 rotate-[-14deg] place-items-center rounded-full border-2 border-ink bg-sun text-center shadow-stamp-sm"
                 >
                   <span className="text-[13px] leading-[0.9] font-extrabold tracking-[-0.02em]">
                     REEL
@@ -989,7 +981,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   theme={theme}
                   showSafeZones={showSafeZones}
                   onScrubberFrame={scrubber.onScrubberFrame}
-                  className="w-[min(68vw,300px)] rounded-[21px] xl:h-[min(calc(100dvh_-_380px),545px)] xl:w-auto"
+                  className="w-[min(68vw,300px)] rounded-[21px] xl:h-[min(calc(100dvh-380px),545px)] xl:w-auto"
                 >
                   {stopCount === 0 && <EmptyPreview onLoadSample={editor.handleLoadSample} />}
                 </PreviewSurface>
@@ -998,7 +990,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
               <div
                 role="group"
                 aria-label="Reel playback controls"
-                className="relative z-20 -mt-5 flex w-[min(86vw,336px)] items-center gap-2 rounded-full border-2 border-[#11234A] bg-[#FFFDF7] py-1.5 pr-1.5 pl-1.5 shadow-[4px_4px_0_#11234A]"
+                className="relative z-20 -mt-5 flex w-[min(86vw,336px)] items-center gap-2 rounded-full border-2 border-ink bg-cream py-1.5 pr-1.5 pl-1.5 shadow-stamp-md"
               >
                 <button
                   type="button"
@@ -1006,7 +998,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   disabled={total <= 0}
                   aria-label={model.playing ? "Pause reel preview" : "Play reel preview"}
                   aria-pressed={model.playing}
-                  className="grid size-9.5 shrink-0 place-items-center rounded-full border-2 border-[#11234A] bg-[#FF5238] text-white transition-all hover:scale-[1.04] hover:bg-[#FF644C] active:scale-95 disabled:cursor-default disabled:border-[#11234A]/15 disabled:bg-[#11234A]/10 disabled:text-[#11234A]/30 disabled:hover:scale-100"
+                  className="grid size-9.5 shrink-0 place-items-center rounded-full border-2 border-ink bg-coral text-white transition-all hover:scale-[1.04] hover:bg-coral-bright active:scale-95 disabled:cursor-default disabled:border-ink/15 disabled:bg-ink/10 disabled:text-ink/30 disabled:hover:scale-100"
                 >
                   {model.playing ? (
                     <svg
@@ -1030,24 +1022,23 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   )}
                 </button>
 
-                <span className="shrink-0 font-dm-mono text-[10px] leading-none font-medium whitespace-nowrap text-[#11234A]/60 tabular-nums">
-                  <span className="text-[#11234A]">{formatClock(safeTime)}</span>/
-                  {formatClock(total)}
+                <span className="shrink-0 font-dm-mono text-[10px] leading-none font-medium whitespace-nowrap text-ink/60 tabular-nums">
+                  <span className="text-ink">{formatClock(safeTime)}</span>/{formatClock(total)}
                 </span>
 
-                <div className="relative flex h-5 min-w-0 flex-1 items-center has-focus-visible:ring-2 has-focus-visible:ring-[#FF5238]/55 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-[#FFFDF7]">
+                <div className="relative flex h-5 min-w-0 flex-1 items-center has-focus-visible:ring-2 has-focus-visible:ring-coral/55 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-cream">
                   <div
                     aria-hidden
-                    className="pointer-events-none relative h-[3px] w-full rounded-full bg-[#11234A]/15"
+                    className="pointer-events-none relative h-0.75 w-full rounded-full bg-ink/15"
                   >
                     <div
                       ref={scrubber.barRef}
-                      className="absolute inset-y-0 left-0 rounded-full bg-[#FF5238]"
+                      className="absolute inset-y-0 left-0 rounded-full bg-coral"
                       style={{ width: `${progressPct}%` }}
                     />
                     <span
                       ref={scrubber.knobRef}
-                      className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#11234A] bg-[#FFFDF7]"
+                      className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-cream"
                       style={{ left: `${progressPct}%` }}
                     />
                   </div>
@@ -1073,10 +1064,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   title="Preview Instagram Reels safe zones (never baked into export)"
                   onClick={() => editor.setShowSafeZones(!showSafeZones)}
                   className={cn(
-                    "grid size-8 shrink-0 place-items-center rounded-full border-2 border-[#11234A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5238]",
+                    "grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral",
                     showSafeZones
-                      ? "bg-[#FFD43B] text-[#11234A]"
-                      : "bg-white text-[#11234A]/55 hover:bg-[#FFD43B]/50 hover:text-[#11234A]",
+                      ? "bg-sun text-ink"
+                      : "bg-white text-ink/55 hover:bg-sun/50 hover:text-ink",
                   )}
                 >
                   <Scan className="size-3.5" strokeWidth={2.1} aria-hidden />
