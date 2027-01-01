@@ -12,7 +12,7 @@ import type {
   TripStop,
 } from "@/types";
 
-const DEFAULT_TITLE = "2026 Flights";
+const DEFAULT_TITLE = "Flight Path";
 
 export interface TripStore {
   title: string;
