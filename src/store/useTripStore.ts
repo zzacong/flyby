@@ -43,6 +43,7 @@ export interface TripStore {
   reorderStops: (fromIndex: number, toIndex: number) => void;
   updateStopTime: (id: string, time: { month?: number; year?: number }) => void;
   setStopTransport: (id: string, transport: StopTransport) => void;
+  setAllStopTransports: (transport: StopTransport) => void;
   replaceStopLocation: (id: string, location: LocationOption) => void;
   setTheme: (theme: ThemeMode) => void;
   setPace: (pace: PaceMode) => void;
@@ -76,7 +77,7 @@ function cloneSampleStops(): TripStop[] {
 
 export const useTripStore = create<TripStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       title: DEFAULT_TRIP_TITLE,
       stops: cloneSampleStops(),
       home: null,
@@ -104,6 +105,8 @@ export const useTripStore = create<TripStore>()(
         }),
 
       addStop: (location) => {
+        const previous = get().stops.at(-1);
+        const inherited = previous ? stopTransport(previous) : "plane";
         const stop: TripStop = {
           id: createStopId(),
           locationId: location.id,
@@ -116,6 +119,7 @@ export const useTripStore = create<TripStore>()(
           lng: location.lng,
           isCity: location.isCity,
         };
+        if (inherited !== "plane") stop.transport = inherited;
         set((state) => ({ stops: [...state.stops, stop] }));
         return stop;
       },
@@ -172,6 +176,20 @@ export const useTripStore = create<TripStore>()(
           return {
             stops: state.stops.map((stop) => {
               if (stop.id !== id) return stop;
+              const next: TripStop = { ...stop };
+              if (requested === "plane") delete next.transport;
+              else next.transport = requested;
+              return next;
+            }),
+          };
+        }),
+
+      setAllStopTransports: (transport) =>
+        set((state) => {
+          const requested = isStopTransport(transport) ? transport : "plane";
+          if (state.stops.every((stop) => stopTransport(stop) === requested)) return state;
+          return {
+            stops: state.stops.map((stop) => {
               const next: TripStop = { ...stop };
               if (requested === "plane") delete next.transport;
               else next.transport = requested;

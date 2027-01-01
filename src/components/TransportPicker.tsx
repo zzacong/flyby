@@ -35,20 +35,25 @@ function focusableWithin(container: HTMLElement): HTMLElement[] {
 interface TransportPickerProps {
   stopName: string;
   transport: StopTransport;
+  stopCount?: number;
   anchorRef: RefObject<HTMLDivElement | null>;
   onChange: (transport: StopTransport) => void;
+  onChangeAll?: (transport: StopTransport) => void;
   onClose: () => void;
 }
 
 export function TransportPicker({
   stopName,
   transport,
+  stopCount,
   anchorRef,
   onChange,
+  onChangeAll,
   onClose,
 }: TransportPickerProps) {
   const hasFocusedOnOpenRef = useRef(false);
   const [position, setPosition] = useState<CSSProperties | null>(null);
+  const [applyAll, setApplyAll] = useState(false);
   const isCompact = useMediaQuery(COMPACT_VIEWPORT_QUERY);
   const isCoarsePointer = useMediaQuery(COARSE_POINTER_QUERY);
   const popoverWidth = isCoarsePointer ? COARSE_POPOVER_WIDTH : POPOVER_WIDTH;
@@ -140,7 +145,8 @@ export function TransportPicker({
   };
 
   const selectTransport = (value: StopTransport) => {
-    onChange(value);
+    if (applyAll && onChangeAll) onChangeAll(value);
+    else onChange(value);
     closeAndRestoreFocus();
   };
 
@@ -182,6 +188,11 @@ export function TransportPicker({
               type="button"
               data-transport-option={value}
               aria-pressed={selected}
+              aria-label={
+                applyAll
+                  ? `Apply ${label} to all ${stopCount && stopCount > 0 ? `${stopCount} stops` : "stops"}`
+                  : undefined
+              }
               onClick={() => selectTransport(value)}
               className={cn(
                 "flex w-full items-center gap-2 rounded-xl border-2 border-ink font-bricolage font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral",
@@ -208,6 +219,38 @@ export function TransportPicker({
           );
         })}
       </div>
+
+      {onChangeAll && (
+        <>
+          <div aria-hidden className="my-2 h-0.5 rounded-full bg-ink/10" />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={applyAll}
+            onClick={() => setApplyAll((current) => !current)}
+            className={cn(
+              "flex w-full items-center justify-between gap-3 rounded-xl px-1.5 py-1 text-left font-bold text-ink/70 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral",
+              isCompact ? "text-[13px]" : "text-[11px] pointer-coarse:text-[13px]",
+            )}
+          >
+            <span>Apply to all {stopCount && stopCount > 0 ? `${stopCount} stops` : "stops"}</span>
+            <span
+              aria-hidden
+              className={cn(
+                "relative h-5 w-8 shrink-0 rounded-full border-2 border-ink transition-colors",
+                applyAll ? "bg-sun" : "bg-white",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 left-0.5 size-2.5 rounded-full border border-ink bg-ink transition-transform",
+                  applyAll && "translate-x-3",
+                )}
+              />
+            </span>
+          </button>
+        </>
+      )}
     </>
   );
 

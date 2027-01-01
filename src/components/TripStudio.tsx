@@ -62,7 +62,7 @@ import {
   useScrubberSync,
   type StudioModel,
 } from "./studio";
-import { STOP_TRANSPORT_META, TransportPicker } from "./TransportPicker";
+import { STOP_TRANSPORT_META, STOP_TRANSPORT_ORDER, TransportPicker } from "./TransportPicker";
 
 const THEME_OPTIONS: readonly { value: ThemeMode; label: string }[] = [
   { value: "daylight", label: "Daylight" },
@@ -96,6 +96,13 @@ const CHANGE_BUTTON =
 
 const ROW_FRAME =
   "relative flex h-11 items-center gap-1 rounded-[13px] border-2 border-ink bg-cream pr-1 pl-2 text-ink shadow-stamp-xs transition-[background-color,box-shadow] duration-150";
+
+function sharedStopTransport(stops: readonly TripStop[]): StopTransport | null {
+  const first = stops[0];
+  if (!first) return null;
+  const mode = stopTransport(first);
+  return stops.every((stop) => stopTransport(stop) === mode) ? mode : null;
+}
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
   if (navigator.clipboard?.writeText) {
@@ -533,6 +540,7 @@ interface StopRowProps {
   onToggleTransport: (id: string) => void;
   onCloseTransport: () => void;
   onChangeTransport: (id: string, transport: StopTransport) => void;
+  onChangeAllTransport: (transport: StopTransport) => void;
   onRemove: (id: string) => void;
   onStartReplace: (id: string) => void;
   onCancelReplace: () => void;
@@ -565,6 +573,7 @@ const StopRow = memo(function StopRow({
   onToggleTransport,
   onCloseTransport,
   onChangeTransport,
+  onChangeAllTransport,
   onRemove,
   onStartReplace,
   onCancelReplace,
@@ -722,10 +731,10 @@ const StopRow = memo(function StopRow({
             title={`Travel mode: ${transportMeta.label}`}
             aria-label={`Travel mode for ${stop.name}: ${transportMeta.label}. Change travel mode`}
             className={cn(
-              "inline-flex h-9 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral",
+              "inline-flex size-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral",
               transport === "plane"
-                ? "bg-ink/8 text-ink/55 hover:bg-ink hover:text-white"
-                : "bg-coral text-white hover:bg-ink",
+                ? "border-transparent bg-ink/8 text-ink/55 hover:border-ink hover:bg-ink hover:text-white"
+                : "border-ink bg-coral text-white hover:bg-ink",
             )}
           >
             <TransportIcon className="size-3.5" strokeWidth={2.2} aria-hidden />
@@ -734,8 +743,10 @@ const StopRow = memo(function StopRow({
             <TransportPicker
               stopName={stop.name}
               transport={transport}
+              stopCount={totalStops}
               anchorRef={transportAnchorRef}
               onChange={(next) => onChangeTransport(stop.id, next)}
+              onChangeAll={onChangeAllTransport}
               onClose={onCloseTransport}
             />
           )}
@@ -843,6 +854,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
     editor;
   const activeStopIndex = model.activeStopIndex;
   const stopCount = stops.length;
+  const commonTransport = sharedStopTransport(stops);
   const safeTime = total > 0 ? Math.min(Math.max(model.timeSec, 0), total) : 0;
   const distanceKm = Math.round(timeline.totalDistanceKm).toLocaleString("en-US");
   const speedProgress =
@@ -1016,6 +1028,56 @@ export function TripStudio({ model }: { model: StudioModel }) {
 
                 <HomeBaseControls home={home} onSetHome={editor.setHome} />
 
+                {stopCount > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                    <div
+                      role="group"
+                      aria-label="Travel mode for every stop"
+                      className="inline-flex flex-wrap items-center gap-0.5 rounded-[18px] border-2 border-ink bg-cream p-1 shadow-stamp-xs"
+                    >
+                      <span className="px-2 text-[9.5px] leading-none font-extrabold tracking-[0.11em] text-ink/55 uppercase">
+                        All stops
+                      </span>
+                      {STOP_TRANSPORT_ORDER.map((value) => {
+                        const { label, Icon } = STOP_TRANSPORT_META[value];
+                        const active = commonTransport === value;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            data-route-transport={value}
+                            onClick={() => editor.handleSetAllTransports(value)}
+                            aria-pressed={active}
+                            aria-label={`Set every stop to ${label}`}
+                            title={`Set every stop to ${label}`}
+                            className={cn(
+                              "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] leading-none font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral pointer-coarse:h-10 pointer-coarse:px-3 pointer-coarse:text-[13px]",
+                              active
+                                ? "bg-ink text-white"
+                                : "text-ink/58 hover:bg-sun hover:text-ink",
+                            )}
+                          >
+                            <Icon
+                              className="size-3.5 pointer-coarse:size-4"
+                              strokeWidth={2.3}
+                              aria-hidden
+                            />
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {commonTransport === null && (
+                      <span className="rounded-full bg-ink/20 px-2.5 py-1 text-[9.5px] leading-none font-extrabold tracking-[0.08em] text-cream uppercase">
+                        Mixed
+                      </span>
+                    )}
+                    <span className="text-[10.5px] leading-tight font-semibold text-cream/85">
+                      One click sets every stop. Override any row below.
+                    </span>
+                  </div>
+                )}
+
                 {stopCount > 0 ? (
                   <ul
                     aria-label="Destination list"
@@ -1049,6 +1111,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                         onToggleTransport={editor.handleToggleTransport}
                         onCloseTransport={editor.handleCloseTransport}
                         onChangeTransport={editor.handleChangeTransport}
+                        onChangeAllTransport={editor.handleSetAllTransports}
                         onRemove={editor.handleRemove}
                         onStartReplace={editor.handleStartReplace}
                         onCancelReplace={editor.handleCancelReplace}

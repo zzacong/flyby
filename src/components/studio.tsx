@@ -295,6 +295,7 @@ export function useItineraryEditor(
   const reorderStops = useTripStore((state) => state.reorderStops);
   const updateStopTime = useTripStore((state) => state.updateStopTime);
   const setStopTransport = useTripStore((state) => state.setStopTransport);
+  const setAllStopTransports = useTripStore((state) => state.setAllStopTransports);
   const replaceStopLocation = useTripStore((state) => state.replaceStopLocation);
   const setHome = useTripStore((state) => state.setHome);
   const setStopRoundTrip = useTripStore((state) => state.setStopRoundTrip);
@@ -371,6 +372,14 @@ export function useItineraryEditor(
       setStopTransport(id, transport);
     },
     [setStopTransport],
+  );
+
+  const handleSetAllTransports = useCallback(
+    (transport: Parameters<typeof setAllStopTransports>[0]) => {
+      setAllStopTransports(transport);
+      setTransportEditingId(null);
+    },
+    [setAllStopTransports],
   );
 
   const handleStartReplace = useCallback((id: string) => {
@@ -515,6 +524,7 @@ export function useItineraryEditor(
     handleToggleTransport,
     handleCloseTransport,
     handleChangeTransport,
+    handleSetAllTransports,
     handleStartReplace,
     handleCancelReplace,
     handleReplaceLocation,
