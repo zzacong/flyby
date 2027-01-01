@@ -75,6 +75,27 @@ function formatDistanceKm(distanceKm: number): string {
   return Math.round(safe).toLocaleString("en-US");
 }
 
+function fitFontSize(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  weight: number,
+  baseSize: number,
+  minSize: number,
+  maxWidth: number,
+): number {
+  ctx.font = fontString(weight, baseSize);
+  const measured = ctx.measureText(text).width;
+  if (measured <= maxWidth || measured <= 0) return baseSize;
+  return Math.max(minSize, baseSize * (maxWidth / measured));
+}
+
+function joinedLabel(flag: string, label: string): string {
+  const cleanFlag = flag.trim();
+  const cleanLabel = label.trim();
+  if (cleanFlag && cleanLabel) return `${cleanFlag} ${cleanLabel}`;
+  return cleanLabel || cleanFlag;
+}
+
 function padStopNumber(value: number): string {
   return String(Math.max(0, value)).padStart(2, "0");
 }
@@ -300,43 +321,7 @@ function drawHeadline(
   ctx.restore();
 }
 
-function drawCalendarIcon(
-  ctx: CanvasRenderingContext2D,
-  s: number,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  color: string,
-): void {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = Math.max(1, 1.15 * s);
-  ctx.lineCap = "round";
-
-  const bodyTop = y + 2 * s;
-  const bodyHeight = Math.max(1, height - 2 * s);
-  roundedRectPath(ctx, x, bodyTop, width, bodyHeight, 2.2 * s);
-  ctx.stroke();
-
-  // Header divider and binder rings keep the mark readable at small sizes.
-  ctx.beginPath();
-  ctx.moveTo(x, bodyTop + 3.2 * s);
-  ctx.lineTo(x + width, bodyTop + 3.2 * s);
-  ctx.moveTo(x + width * 0.3, y);
-  ctx.lineTo(x + width * 0.3, y + 3.4 * s);
-  ctx.moveTo(x + width * 0.7, y);
-  ctx.lineTo(x + width * 0.7, y + 3.4 * s);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(x + width * 0.5, bodyTop + 6.6 * s, 1.1 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawDatePill(
+function drawDateLabel(
   ctx: CanvasRenderingContext2D,
   s: number,
   x: number,
@@ -345,41 +330,16 @@ function drawDatePill(
   height: number,
   fontSize: number,
 ): void {
-  const padX = 9.5 * s;
-  const iconWidth = 11 * s;
-  const iconGap = 6 * s;
-  const iconHeight = 11.5 * s;
-
   ctx.save();
-  setLetterSpacing(ctx, "0px");
-  ctx.font = fontString(600, fontSize);
-  const textWidth = ctx.measureText(label).width;
-  const pillWidth = padX * 2 + iconWidth + iconGap + textWidth;
-  const radius = height / 2;
-
-  ctx.save();
-  ctx.shadowColor = "rgba(2, 6, 23, 0.35)";
-  ctx.shadowBlur = 12 * s;
-  ctx.shadowOffsetY = 4 * s;
-  ctx.fillStyle = "rgba(245, 130, 60, 0.16)";
-  roundedRectPath(ctx, x, top, pillWidth, height, radius);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.strokeStyle = "rgba(245, 145, 80, 0.42)";
-  ctx.lineWidth = Math.max(1, 1 * s);
-  roundedRectPath(ctx, x, top, pillWidth, height, radius);
-  ctx.stroke();
-
-  const iconX = x + padX;
-  const iconY = top + (height - iconHeight) / 2;
-  drawCalendarIcon(ctx, s, iconX, iconY, iconWidth, iconHeight, "#FDBA8C");
-
-  ctx.font = fontString(600, fontSize);
+  setLetterSpacing(ctx, `${(0.02 * fontSize).toFixed(2)}px`);
+  ctx.font = fontString(500, fontSize);
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#FDBA8C";
-  ctx.fillText(label, iconX + iconWidth + iconGap, top + height / 2 + 0.5 * s);
+  ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
+  ctx.shadowColor = "rgba(2, 6, 23, 0.55)";
+  ctx.shadowBlur = 6 * s;
+  ctx.shadowOffsetY = 1.5 * s;
+  ctx.fillText(label, x, top + height / 2 + 0.5 * s);
   ctx.restore();
 }
 
@@ -508,25 +468,44 @@ function drawEyebrow(
   ctx.restore();
 }
 
-function drawDetailStack(
+interface DetailStackLayout {
+  marginX: number;
+  statsHeight: number;
+  statsFontSize: number;
+  statsTop: number;
+  fullDetailsTop: number;
+  detailHeight: number;
+  dateHeight: number;
+  dateFontSize: number;
+  headlineFontSize: number;
+  headlineHeight: number;
+  flagSize: number;
+  flagHeight: number;
+  eyebrowFontSize: number;
+  eyebrowHeight: number;
+  gapStats: number;
+  gapHeadlineDate: number;
+  gapFlagHeadline: number;
+  gapEyebrow: number;
+  maxContentWidth: number;
+  hasFlag: boolean;
+  hasDate: boolean;
+  hasHeadline: boolean;
+}
+
+function measureDetailStack(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   s: number,
   model: DetailStackModel,
-  options: DetailStackOptions,
-): void {
-  const alpha = clamp(options.alpha, 0, 1);
-  if (alpha <= 0.001) return;
-  const detailAlpha = clamp(options.detailAlpha, 0, 1);
-  const reveal = clamp(options.detailReveal, 0, 1);
-
+): DetailStackLayout {
   const marginX = 22 * s;
   const bottomPad = 26 * s;
   const statsHeight = 32 * s;
   const statsFontSize = 12.5 * s;
-  const dateHeight = 27 * s;
-  const dateFontSize = 12.5 * s;
+  const dateHeight = 17 * s;
+  const dateFontSize = 13 * s;
   const headlineBase = 28 * s;
   const headlineMin = 18 * s;
   const flagSize = 30 * s;
@@ -534,7 +513,7 @@ function drawDetailStack(
   const eyebrowFontSize = 11 * s;
   const eyebrowHeight = 14 * s;
   const gapStats = 8 * s;
-  const gapHeadlineDate = 9 * s;
+  const gapHeadlineDate = 4 * s;
   const gapFlagHeadline = 2 * s;
   const gapEyebrow = 8 * s;
   const maxContentWidth = width - marginX * 2;
@@ -559,6 +538,81 @@ function drawDetailStack(
 
   const statsTop = height - bottomPad - statsHeight;
   const fullDetailsTop = statsTop - gapStats - detailHeight;
+
+  return {
+    marginX,
+    statsHeight,
+    statsFontSize,
+    statsTop,
+    fullDetailsTop,
+    detailHeight,
+    dateHeight,
+    dateFontSize,
+    headlineFontSize,
+    headlineHeight,
+    flagSize,
+    flagHeight,
+    eyebrowFontSize,
+    eyebrowHeight,
+    gapStats,
+    gapHeadlineDate,
+    gapFlagHeadline,
+    gapEyebrow,
+    maxContentWidth,
+    hasFlag,
+    hasDate,
+    hasHeadline,
+  };
+}
+
+function detailStackTopLimit(layout: DetailStackLayout): number {
+  return (
+    layout.fullDetailsTop -
+    layout.gapEyebrow -
+    layout.eyebrowHeight -
+    layout.gapEyebrow
+  );
+}
+
+function drawDetailStack(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  s: number,
+  model: DetailStackModel,
+  options: DetailStackOptions,
+): void {
+  const alpha = clamp(options.alpha, 0, 1);
+  if (alpha <= 0.001) return;
+  const detailAlpha = clamp(options.detailAlpha, 0, 1);
+  const reveal = clamp(options.detailReveal, 0, 1);
+
+  const layout = measureDetailStack(ctx, width, height, s, model);
+  const {
+    marginX,
+    statsHeight,
+    statsFontSize,
+    statsTop,
+    fullDetailsTop,
+    detailHeight,
+    dateHeight,
+    dateFontSize,
+    headlineFontSize,
+    headlineHeight,
+    flagSize,
+    flagHeight,
+    eyebrowFontSize,
+    eyebrowHeight,
+    gapStats,
+    gapHeadlineDate,
+    gapFlagHeadline,
+    gapEyebrow,
+    maxContentWidth,
+    hasFlag,
+    hasDate,
+    hasHeadline,
+  } = layout;
+
   const detailShift = (1 - reveal) * (detailHeight + gapStats);
   const currentDetailsTop = fullDetailsTop + detailShift;
   const eyebrowBottom = currentDetailsTop - gapEyebrow;
@@ -607,7 +661,7 @@ function drawDetailStack(
     }
 
     if (hasDate) {
-      drawDatePill(
+      drawDateLabel(
         ctx,
         s,
         marginX,
@@ -636,6 +690,128 @@ function drawDetailStack(
   ctx.restore();
 }
 
+// ── On-map city pill + arrival callout ─────────────────────────────────────
+
+function drawCityPill(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  s: number,
+  stop: TripStop,
+  anchor: ProjectedPoint,
+  alpha: number,
+  bottomLimit: number,
+): void {
+  if (alpha <= 0.001) return;
+  if (!anchor.visible) return;
+  if (
+    anchor.x < -width * 0.12 ||
+    anchor.x > width * 1.12 ||
+    anchor.y < -height * 0.12 ||
+    anchor.y > height * 1.12
+  ) {
+    return;
+  }
+
+  const text = joinedLabel(stop.flag, stop.name);
+  if (!text) return;
+
+  const margin = 14 * s;
+  const dotSize = 5 * s;
+  const dotGap = 8 * s;
+  const padX = 15 * s;
+  const pillHeight = 36 * s;
+  const radius = pillHeight / 2;
+  const maxPillWidth = width - margin * 2;
+  const textMaxWidth = Math.max(20 * s, maxPillWidth - padX * 2 - dotSize - dotGap);
+  const fontSize = fitFontSize(ctx, text, 700, 15.5 * s, 10.5 * s, textMaxWidth);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  setLetterSpacing(ctx, "0px");
+  ctx.font = fontString(700, fontSize);
+  const textWidth = Math.min(textMaxWidth, ctx.measureText(text).width);
+  const pillWidth = Math.min(maxPillWidth, padX * 2 + dotSize + dotGap + textWidth);
+
+  const halfPill = pillWidth / 2;
+  const minCenterX = margin + halfPill;
+  const maxCenterX = width - margin - halfPill;
+  const centerX = clamp(
+    anchor.x,
+    Math.min(minCenterX, maxCenterX),
+    Math.max(minCenterX, maxCenterX),
+  );
+
+  const minCenterY = height * 0.205 + radius;
+  const maxCenterY = Math.min(height * 0.56, bottomLimit - radius - 8 * s);
+  const centerY = clamp(
+    anchor.y - 26 * s - radius,
+    Math.min(minCenterY, maxCenterY),
+    Math.max(minCenterY, maxCenterY),
+  );
+
+  const left = centerX - halfPill;
+  const top = centerY - radius;
+  const right = left + pillWidth;
+  const bottom = top + pillHeight;
+
+  // Pill body with soft elevation shadow.
+  ctx.save();
+  ctx.shadowColor = "rgba(2, 6, 23, 0.45)";
+  ctx.shadowBlur = 18 * s;
+  ctx.shadowOffsetY = 7 * s;
+  ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
+  ctx.fill();
+  ctx.restore();
+
+  // Frosted top sheen.
+  const sheen = ctx.createLinearGradient(0, top, 0, bottom);
+  sheen.addColorStop(0, "rgba(255, 255, 255, 0.14)");
+  sheen.addColorStop(0.5, "rgba(255, 255, 255, 0.04)");
+  sheen.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = sheen;
+  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
+  ctx.fill();
+
+  // Pointer caret aimed at the pin.
+  const caretX = clamp(anchor.x, left + radius * 0.8, right - radius * 0.8);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+  ctx.beginPath();
+  ctx.moveTo(caretX - 6.5 * s, bottom - 1.2 * s);
+  ctx.lineTo(caretX + 6.5 * s, bottom - 1.2 * s);
+  ctx.lineTo(caretX, bottom + 7 * s);
+  ctx.closePath();
+  ctx.fill();
+
+  // Border.
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+  ctx.lineWidth = Math.max(1, 1.2 * s);
+  roundedRectPath(ctx, left, top, pillWidth, pillHeight, radius);
+  ctx.stroke();
+
+  // Amber beacon dot.
+  const dotCenterX = left + padX + dotSize / 2;
+  ctx.save();
+  ctx.shadowColor = "rgba(251, 191, 36, 0.85)";
+  ctx.shadowBlur = 7 * s;
+  ctx.fillStyle = "#FBBF24";
+  ctx.beginPath();
+  ctx.arc(dotCenterX, centerY, dotSize / 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Label.
+  ctx.font = fontString(700, fontSize);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(2, 6, 23, 0.4)";
+  ctx.shadowBlur = 4 * s;
+  ctx.fillStyle = "#F8FAFC";
+  ctx.fillText(text, dotCenterX + dotSize / 2 + dotGap, centerY + 0.5 * s, textMaxWidth);
+  ctx.restore();
+}
+
 // ── On-map arrival callout ──────────────────────────────────────────────────
 
 function drawArrivalCallout(
@@ -646,6 +822,7 @@ function drawArrivalCallout(
   anchor: ProjectedPoint,
   alpha: number,
   distanceKm: number,
+  bottomLimit: number,
 ): void {
   if (alpha <= 0.001) return;
   if (!Number.isFinite(distanceKm) || distanceKm <= 0.5) return;
@@ -681,7 +858,7 @@ function drawArrivalCallout(
     Math.max(margin + half, width - margin - half),
   );
   const minCenterY = height * 0.2 + radius;
-  const maxCenterY = height * 0.62;
+  const maxCenterY = Math.min(height * 0.62, bottomLimit - radius);
   const centerY = clamp(
     anchor.y + 26 * s + radius,
     Math.min(minCenterY, maxCenterY),
@@ -837,9 +1014,20 @@ export function renderHudOverlay(
       slideY: (1 - easeOutCubic(stopAlpha)) * 10 * s,
     });
 
-    if (frame.activeLegDistanceKm > 0 && stopAlpha > 0.001) {
+    if (stopAlpha > 0.001) {
+      const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
       const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
-      drawArrivalCallout(ctx, width, height, s, anchor, stopAlpha, frame.activeLegDistanceKm);
+      drawCityPill(ctx, width, height, s, activeStop, anchor, stopAlpha, bottomLimit);
+      drawArrivalCallout(
+        ctx,
+        width,
+        height,
+        s,
+        anchor,
+        stopAlpha,
+        frame.activeLegDistanceKm,
+        bottomLimit,
+      );
     }
   } else if (frame.phase === "flight" && activeStop) {
     const baseAlpha = smoothstep(0, 0.08, frame.legProgress);
@@ -847,21 +1035,41 @@ export function renderHudOverlay(
 
     drawBottomScrim(ctx, width, height, baseAlpha);
 
+    const model = buildStopModel(
+      activeStop,
+      title,
+      frame.activeStopIndex + 1,
+      totalStops,
+      frame.completedLegs,
+      frame.cumulativeDistanceKm,
+    );
+
     if (baseAlpha > 0.001) {
-      const model = buildStopModel(
-        activeStop,
-        title,
-        frame.activeStopIndex + 1,
-        totalStops,
-        frame.completedLegs,
-        frame.cumulativeDistanceKm,
-      );
       drawDetailStack(ctx, width, height, s, model, {
         alpha: baseAlpha,
         detailAlpha: detailProgress,
         detailReveal: detailProgress,
         slideY: 0,
       });
+    }
+
+    if (frame.legProgress > 0.88) {
+      const arrivalAlpha = smoothstep(0.88, 0.965, frame.legProgress);
+      if (arrivalAlpha > 0.001) {
+        const bottomLimit = detailStackTopLimit(measureDetailStack(ctx, width, height, s, model));
+        const anchor = projectToScreen(activeStop.lat, activeStop.lng, 0.01);
+        drawCityPill(ctx, width, height, s, activeStop, anchor, arrivalAlpha, bottomLimit);
+        drawArrivalCallout(
+          ctx,
+          width,
+          height,
+          s,
+          anchor,
+          arrivalAlpha,
+          frame.activeLegDistanceKm,
+          bottomLimit,
+        );
+      }
     }
   } else if (frame.phase === "outro") {
     const fade = smoothstep(0.08, 0.42, frame.outroProgress);
