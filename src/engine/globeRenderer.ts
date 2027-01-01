@@ -1540,10 +1540,7 @@ export class GlobeRenderer {
     if (this.disposed) return Promise.resolve();
     const theme = initialTheme ?? this.currentTheme ?? "daylight";
     if (theme !== this.currentTheme) this.applyTheme(theme);
-    return Promise.all([
-      this.ensureTopologyTexture(),
-      this.requestEarthTexture(theme),
-    ]).then(() => {
+    return Promise.all([this.ensureTopologyTexture(), this.requestEarthTexture(theme)]).then(() => {
       this.releasePreloadedExcept(theme);
     });
   }
@@ -1670,17 +1667,16 @@ export class GlobeRenderer {
   private ensureTopologyTexture(): Promise<void> {
     if (this.topologyTexture) return Promise.resolve();
     if (!this.topologyPromise) {
-      this.topologyPromise = this.loadImageTexture(
-        TEXTURE_URLS.topology,
-        THREE.NoColorSpace,
-      ).then((texture) => {
-        if (!texture) return;
-        if (this.disposed) {
-          texture.dispose();
-          return;
-        }
-        this.topologyTexture = this.trackTexture(texture);
-      });
+      this.topologyPromise = this.loadImageTexture(TEXTURE_URLS.topology, THREE.NoColorSpace).then(
+        (texture) => {
+          if (!texture) return;
+          if (this.disposed) {
+            texture.dispose();
+            return;
+          }
+          this.topologyTexture = this.trackTexture(texture);
+        },
+      );
     }
     return this.topologyPromise;
   }
@@ -1763,10 +1759,7 @@ export class GlobeRenderer {
 
     const seq = this.earthLoadSeq + 1;
     this.earthLoadSeq = seq;
-    const promise = this.loadImageTexture(
-      EARTH_TEXTURE_URLS[theme],
-      THREE.SRGBColorSpace,
-    )
+    const promise = this.loadImageTexture(EARTH_TEXTURE_URLS[theme], THREE.SRGBColorSpace)
       .then((texture) => {
         if (!texture) {
           if (!this.disposed && seq === this.earthLoadSeq && this.requestedEarthTheme === theme) {
@@ -2361,7 +2354,8 @@ export class GlobeRenderer {
 
     const activeStop = activeIndex >= 0 ? stops[activeIndex] : undefined;
     const showRipples = isStopPhase && activeStop !== undefined;
-    const activeSwatch = activeIndex >= 0 ? LEG_ARC_PALETTE[stopSwatchIndex(activeIndex)] : undefined;
+    const activeSwatch =
+      activeIndex >= 0 ? LEG_ARC_PALETTE[stopSwatchIndex(activeIndex)] : undefined;
     for (let k = 0; k < 2; k++) {
       const mesh = this.rippleMeshes[k];
       const material = this.rippleMaterials[k];

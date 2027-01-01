@@ -254,8 +254,7 @@ export class PreviewController {
 
     if (view.timeline.stops.length === 0) return;
 
-    const renderTimeSec =
-      timeSec ?? (this.isPlaybackActive() ? this.liveTimeSec : view.safeTime);
+    const renderTimeSec = timeSec ?? (this.isPlaybackActive() ? this.liveTimeSec : view.safeTime);
     const frame = evaluateTimeline(view.timeline, renderTimeSec);
 
     try {
@@ -316,8 +315,7 @@ export class PreviewController {
 
       const activeStopIndex = activeStopIndexAt(view.timeline, next);
       const stopChanged = activeStopIndex !== this.lastActiveStopIndex;
-      const wholeSecondChanged =
-        Math.floor(next) !== Math.floor(this.lastEmittedTimeSec ?? -1);
+      const wholeSecondChanged = Math.floor(next) !== Math.floor(this.lastEmittedTimeSec ?? -1);
       if (stopChanged || wholeSecondChanged || wrapped) {
         this.lastActiveStopIndex = activeStopIndex;
         this.lastEmittedTimeSec = next;
