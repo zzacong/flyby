@@ -44,6 +44,18 @@
 @layer base {
   html {
     color-scheme: light;
+    /* Paint the sunbound sky on the root canvas so iOS Safari safe-area gaps
+       and overscroll bounce show the page background instead of white. */
+    background-color: var(--color-sky-top);
+    background-image: linear-gradient(
+      180deg,
+      var(--color-sky-top) 0%,
+      var(--color-sky-mid) 52%,
+      var(--color-sky-bottom) 100%
+    );
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
   }
 
   html,
@@ -54,7 +66,8 @@
 
   body {
     margin: 0;
-    background-color: var(--color-white);
+    min-height: 100dvh;
+    background-color: transparent;
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
