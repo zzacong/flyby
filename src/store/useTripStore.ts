@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { SAMPLE_STOPS } from "../data/locations";
 import { clampSpeedScale } from "../types";
 import type { LocationOption, PaceMode, ThemeMode, TripStop } from "../types";
@@ -25,6 +25,21 @@ export interface TripStore {
   setShowSafeZones: (show: boolean) => void;
   loadSample: () => void;
   clearStops: () => void;
+}
+
+const memoryStorage: StateStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+
+function getStorage(): StateStorage {
+  if (typeof window === "undefined") return memoryStorage;
+  try {
+    return window.localStorage;
+  } catch {
+    return memoryStorage;
+  }
 }
 
 let stopIdCounter = 0;
@@ -151,6 +166,10 @@ export const useTripStore = create<TripStore>()(
     }),
     {
       name: "flyby-trip-v1",
+      storage: createJSONStorage(getStorage),
+      // Server-rendered and first client-rendered markup must start from the same
+      // default state; App rehydrates from localStorage in its mount ref callback.
+      skipHydration: true,
       partialize: (state) => ({
         title: state.title,
         stops: state.stops,

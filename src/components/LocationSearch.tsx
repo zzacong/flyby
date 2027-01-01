@@ -16,7 +16,7 @@ const MAX_RESULTS = 7;
 export function LocationSearch({
   onSelect,
   autoFocus = false,
-  placeholder = "Add a destination — e.g. Rome, 北京, 台北",
+  placeholder = "Add a destination — e.g. Rome, Australia, 北京",
   onCancel,
   compact = false,
 }: LocationSearchProps) {

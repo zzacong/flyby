@@ -57,6 +57,9 @@ export default function App() {
 
   const handleRootRef = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
+    if (!useTripStore.persist.hasHydrated()) {
+      void useTripStore.persist.rehydrate();
+    }
     return () => {
       abortRef.current?.abort();
       if (toastTimerRef.current !== null) {
