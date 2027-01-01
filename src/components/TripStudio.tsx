@@ -39,6 +39,7 @@ import {
 
 import { DestinationResultsPortal, useDestinationSearch } from "./DestinationSearch";
 import { MonthPicker } from "./MonthPicker";
+import { SiteFooter } from "./SiteFooter";
 import {
   blurOnEnterOrEscape,
   formatClock,
@@ -1078,6 +1079,8 @@ export function TripStudio({ model }: { model: StudioModel }) {
           </div>
         </div>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }
