@@ -4,7 +4,9 @@
 @import "@fontsource/dm-mono/latin-500.css";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans:
+    "Bricolage Grotesque Variable", "Bricolage Grotesque", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
   --font-bricolage:
     "Bricolage Grotesque Variable", "Bricolage Grotesque", ui-sans-serif, "PingFang SC",
     "Hiragino Sans GB", sans-serif;
