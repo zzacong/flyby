@@ -9,11 +9,13 @@ import {
   Clapperboard,
   Download,
   GripVertical,
+  Home,
   Link2,
   MapPin,
   Moon,
   Pencil,
   Plus,
+  RotateCcw,
   Route,
   Scan,
   Share2,
@@ -25,6 +27,7 @@ import {
 import { memo, useCallback, useRef, useState, type CSSProperties, type DragEvent } from "react";
 
 import { useTripStore } from "@/store/useTripStore";
+import { stopReturnsHome } from "@/trip/route";
 import { buildShareUrl, tripSpecFromState } from "@/trip/spec";
 import {
   clampSpeedScale,
@@ -246,6 +249,148 @@ function AddDestinationSearch({ onAdd }: { onAdd: (location: LocationOption) => 
   );
 }
 
+function HomeSearchField({
+  autoFocus = false,
+  onSelect,
+  onCancel,
+}: {
+  autoFocus?: boolean;
+  onSelect: (location: LocationOption) => void;
+  onCancel?: () => void;
+}) {
+  const search = useDestinationSearch({ autoFocus, onSelect, onCancel });
+  const picked = search.results[search.activeIndex] ?? search.results[0];
+
+  return (
+    <div ref={search.setAnchorRef} className="relative min-w-0 flex-1 sm:max-w-64">
+      <div className="flex h-9 items-center gap-1.5 rounded-full border-2 border-ink bg-white py-1 pr-1 pl-3 shadow-stamp-xs transition-colors focus-within:bg-cream">
+        <Home className="size-3.5 shrink-0 text-coral" strokeWidth={2.4} aria-hidden />
+        <input
+          ref={search.inputRef}
+          type="text"
+          role="combobox"
+          aria-label="Set home city"
+          aria-expanded={search.showPanel}
+          aria-controls={search.listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={search.activeOptionId}
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={64}
+          placeholder="Set home city — e.g. Penang"
+          value={search.query}
+          onChange={(event) => search.handleChange(event.target.value)}
+          onKeyDown={search.handleKeyDown}
+          className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] font-bold text-ink outline-none placeholder:text-ink/45 max-sm:text-base pointer-coarse:text-base"
+        />
+        {picked && (
+          <button
+            type="button"
+            onClick={() => search.selectLocation(picked)}
+            aria-label={`Set home city to ${picked.name}`}
+            className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-sun text-ink transition-colors hover:bg-coral hover:text-white"
+          >
+            <Check className="size-3.5" strokeWidth={2.6} aria-hidden />
+          </button>
+        )}
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Cancel changing home city"
+            className="grid size-7 shrink-0 place-items-center rounded-full text-ink/55 transition-colors hover:bg-sun hover:text-ink"
+          >
+            <X className="size-3.5" strokeWidth={2.2} aria-hidden />
+          </button>
+        )}
+      </div>
+      <DestinationResultsPortal search={search} width={300} placement="top" />
+    </div>
+  );
+}
+
+interface HomeBaseControlsProps {
+  home: TripStop | null;
+  onSetHome: (location: LocationOption | null) => void;
+}
+
+function HomeBaseControls({ home, onSetHome }: HomeBaseControlsProps) {
+  const [editing, setEditing] = useState(false);
+  const showSearch = !home || editing;
+
+  return (
+    <div className="mt-3 rounded-[16px] border-2 border-ink bg-cream px-2.5 py-2 shadow-stamp-xs">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <span className="flex shrink-0 items-center gap-1.5 text-ink">
+          <span
+            aria-hidden
+            className="grid size-6 place-items-center rounded-full border-2 border-ink bg-sun"
+          >
+            <Home className="size-3.25" strokeWidth={2.4} />
+          </span>
+          <span className="text-[9.5px] leading-none font-extrabold tracking-[0.11em] text-ink-muted uppercase">
+            Home city
+          </span>
+        </span>
+
+        {showSearch ? (
+          <HomeSearchField
+            autoFocus={Boolean(home) && editing}
+            onSelect={(location) => {
+              onSetHome(location);
+              setEditing(false);
+            }}
+            onCancel={home ? () => setEditing(false) : undefined}
+          />
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+            <span className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-2.5 shadow-stamp-xs">
+              <span aria-hidden className="shrink-0 text-[17px] leading-none">
+                {home.flag}
+              </span>
+              <span className="max-w-36 min-w-0 truncate text-[13px] leading-none font-extrabold tracking-[-0.02em]">
+                {home.name}
+              </span>
+              {home.country && home.country !== home.name && (
+                <span className="hidden max-w-28 truncate text-[10.5px] leading-none font-semibold text-ink/55 sm:inline">
+                  {home.country}
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              title="Change home city"
+              aria-label={`Change home city from ${home.name}`}
+              className={CHANGE_BUTTON}
+            >
+              <ArrowLeftRight className="size-3.5" strokeWidth={2.2} aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSetHome(null);
+                setEditing(false);
+              }}
+              title="Remove home city"
+              aria-label={`Remove home city ${home.name}`}
+              className={cn(CARD_ICON, "enabled:hover:bg-coral enabled:hover:text-white")}
+            >
+              <X className="size-3.5" strokeWidth={2.4} aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <p className="mt-1.5 pl-0.5 text-[10.5px] leading-snug font-semibold text-ink/55">
+        {home
+          ? `Use the round-trip button on each stop to fly back to ${home.name} after it.`
+          : "Optional — set where you live to fly home between stops."}
+      </p>
+    </div>
+  );
+}
+
 function TitleField() {
   const title = useTripStore((state) => state.title);
   const setTitle = useTripStore((state) => state.setTitle);
@@ -369,6 +514,7 @@ interface StopRowProps {
   stop: TripStop;
   index: number;
   totalStops: number;
+  homeName: string | null;
   isActive: boolean;
   isEditing: boolean;
   isReplacing: boolean;
@@ -379,6 +525,7 @@ interface StopRowProps {
   onToggleMonth: (id: string) => void;
   onCloseMonth: () => void;
   onChangeTime: (id: string, time: { month?: number; year?: number }) => void;
+  onToggleRoundTrip: (id: string) => void;
   onRemove: (id: string) => void;
   onStartReplace: (id: string) => void;
   onCancelReplace: () => void;
@@ -395,6 +542,7 @@ const StopRow = memo(function StopRow({
   stop,
   index,
   totalStops,
+  homeName,
   isActive,
   isEditing,
   isReplacing,
@@ -405,6 +553,7 @@ const StopRow = memo(function StopRow({
   onToggleMonth,
   onCloseMonth,
   onChangeTime,
+  onToggleRoundTrip,
   onRemove,
   onStartReplace,
   onCancelReplace,
@@ -419,6 +568,7 @@ const StopRow = memo(function StopRow({
   const anchorRef = useRef<HTMLDivElement>(null);
   const timeLabel = formatStopTime(stop);
   const hasTime = timeLabel.length > 0;
+  const returnsHome = stopReturnsHome(stop);
 
   // The rack is a single column below md (vertical edges) and a grid above md (side edges).
   const isAfter = (element: HTMLElement, clientX: number, clientY: number): boolean => {
@@ -519,6 +669,30 @@ const StopRow = memo(function StopRow({
           )}
         </button>
 
+        {homeName && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={returnsHome}
+            aria-label={`Round trip back to ${homeName} after ${stop.name}`}
+            title={
+              returnsHome
+                ? `Round trip: flies back to ${homeName} after ${stop.name}`
+                : `One-way: continues from ${stop.name} without flying back to ${homeName}`
+            }
+            onClick={() => onToggleRoundTrip(stop.id)}
+            className={cn(
+              "inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 rounded-full border-2 p-0 text-[9px] leading-none font-extrabold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral 2xl:w-24 2xl:px-2",
+              returnsHome
+                ? "border-ink bg-sun text-ink hover:bg-sun-soft"
+                : "border-ink/30 bg-white/70 text-ink/45 hover:border-ink hover:bg-white hover:text-ink/70",
+            )}
+          >
+            <RotateCcw className="size-3 shrink-0" strokeWidth={2.3} aria-hidden />
+            <span className="hidden 2xl:inline">{returnsHome ? "Round trip" : "One-way"}</span>
+          </button>
+        )}
+
         <div ref={anchorRef} className="relative shrink-0">
           <button
             type="button"
@@ -533,7 +707,7 @@ const StopRow = memo(function StopRow({
                 : `Add month for ${stop.name}`
             }
             className={cn(
-              "inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] leading-none font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+              "inline-flex h-6 w-16 items-center justify-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
               hasTime
                 ? "bg-ink text-white hover:bg-ink-soft"
                 : "bg-ink/8 text-ink/55 hover:bg-ink hover:text-white",
@@ -610,7 +784,8 @@ export function TripStudio({ model }: { model: StudioModel }) {
   const editor = useItineraryEditor(model.timeline, model.onSelectStop, model.onExport);
   const { total, togglePlay } = usePlayback(model);
   const scrubber = useScrubberSync();
-  const { stops, theme, speedScale, showSafeZones, exportResolution, exportFps, timeline } = editor;
+  const { stops, home, theme, speedScale, showSafeZones, exportResolution, exportFps, timeline } =
+    editor;
   const activeStopIndex = model.activeStopIndex;
   const stopCount = stops.length;
   const safeTime = total > 0 ? Math.min(Math.max(model.timeSec, 0), total) : 0;
@@ -784,6 +959,8 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   <AddDestinationSearch onAdd={editor.handleAdd} />
                 </div>
 
+                <HomeBaseControls home={home} onSetHome={editor.setHome} />
+
                 {stopCount > 0 ? (
                   <ul
                     aria-label="Destination list"
@@ -795,6 +972,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                         stop={stop}
                         index={index}
                         totalStops={stopCount}
+                        homeName={home?.name ?? null}
                         isActive={index === activeStopIndex}
                         isEditing={editor.editingId === stop.id}
                         isReplacing={editor.replacingId === stop.id}
@@ -811,6 +989,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                         onToggleMonth={editor.handleToggleMonth}
                         onCloseMonth={editor.handleCloseMonth}
                         onChangeTime={editor.handleChangeTime}
+                        onToggleRoundTrip={editor.handleToggleRoundTrip}
                         onRemove={editor.handleRemove}
                         onStartReplace={editor.handleStartReplace}
                         onCancelReplace={editor.handleCancelReplace}

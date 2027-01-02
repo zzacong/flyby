@@ -24,8 +24,9 @@ Example JSON:
 {"v":1,"title":"Iberian Summer","theme":"daylight","pace":"normal","fps":30,"resolution":"1080p","stops":[{"place":"Lisbon, Portugal","month":3,"year":2026},{"place":"Tokyo, Japan"}]}
 
 Rules:
-- Strict schema: only use the keys shown above (plus optional top-level "speedScale" 0.5-4). Do not add extra keys (no notes, days, lat/lng, etc.). Only "stops" (and each stop's "place") are required; all other fields are optional.
+- Strict schema: only use the keys shown above (plus optional top-level "speedScale" 0.5-4 and "home"; stop fields "month", "year", and "roundTrip"). Do not add extra keys (no notes, days, lat/lng, etc.). Only "stops" (and each stop's "place") are required; all other fields are optional.
 - Values: title <= 80 chars; theme "daylight" | "night"; pace "snappy" | "normal" | "cinematic"; fps 30 | 60; resolution "1080p" | "1440p"; month 1-12; year 1900-2100.
+- Home city: optional top-level "home" is a place string (same format as "place"). The route starts at home; each stop's optional "roundTrip" (default true) returns to home after that stop. Set "roundTrip": false on a stop to continue straight from it to the next stop. If "home" is omitted, "roundTrip" has no effect — stops fly in list order with no return-home legs.
 - Places: if you can fetch https://flyby.zzacong.com/places.json, look up and use the exact "id" (e.g. "city:pt:lisbon", "country:jp"). Otherwise use "City, Country" or a country name (stick to major cities or countries; unknown places are rejected).
 - Encoding: if you have a code/shell tool, base64url-encode the minified JSON with code (never by hand) and reply with only the finished https://flyby.zzacong.com/?trip=... link. If you cannot run code, reply with only the raw JSON so I can paste it into Flyby's Share / import dialog.
 
@@ -40,7 +41,8 @@ The spec is strict JSON: unknown fields are rejected, and errors are reported wi
 - `speedScale` (number, optional): 0.5–4, rounded to one decimal; overrides the pace preset.
 - `fps` (30 | 60, optional): defaults to 30.
 - `resolution` (`"1080p"` | `"1440p"`, optional): defaults to 1080p.
-- `stops` (array, required): each item is either a place string or an object with `place` plus optional `month` (1–12) and `year` (1900–2100).
+- `home` (place string, optional): home city; the route starts here and returns here after each stop whose `roundTrip` is true.
+- `stops` (array, required): each item is either a place string or an object with `place` plus optional `month` (1–12), `year` (1900–2100), and `roundTrip` (boolean, default true; false continues straight from that stop without returning home).
 
 Place values may be labels like `"Lisbon, Portugal"`, unambiguous names, aliases, or ids from `places.json` like `"city:pt:lisbon"` or `"country:jp"`. Ambiguous city names must include the country; parser errors list the candidates.
 

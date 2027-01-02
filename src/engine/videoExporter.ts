@@ -1,5 +1,6 @@
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 
+import { buildRoutePlan } from "@/trip/route";
 import type { PaceMode, ThemeMode, TripStop, TripTimeline } from "@/types";
 
 import { GlobeRenderer } from "./globeRenderer";
@@ -17,6 +18,7 @@ export interface ExportProgress {
 export interface ExportOptions {
   title: string;
   stops: TripStop[];
+  home?: TripStop | null;
   theme: ThemeMode;
   pace: PaceMode;
   /** Default 1. */
@@ -524,7 +526,9 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
     throw new RangeError("Export width and height must be at least 1 pixel.");
   }
 
-  const timeline: TripTimeline = buildTimeline(stops, pace, options.speedScale ?? 1);
+  const routePlan = buildRoutePlan(stops, options.home);
+  const routeStops = routePlan.stops;
+  const timeline: TripTimeline = buildTimeline(routeStops, pace, options.speedScale ?? 1);
   if (!Number.isFinite(timeline.totalDurationSec) || timeline.totalDurationSec <= 0) {
     throw new Error("Cannot export a trip with zero duration.");
   }
@@ -566,10 +570,10 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
 
     const drawFrame = (frameIndex: number): void => {
       const frame = evaluateTimeline(timeline, frameIndex / fps);
-      globeRenderer.render({ stops, frame, theme });
+      globeRenderer.render({ stops: timeline.stops, frame, theme });
       renderHudOverlay(hudCtx, width, height, {
         title,
-        stops,
+        stops: timeline.stops,
         frame,
         theme,
         projectToScreen: (lat, lng, altitude) => globeRenderer.projectToScreen(lat, lng, altitude),

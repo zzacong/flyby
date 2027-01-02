@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
 import { SAMPLE_STOPS } from "@/data/locations";
+import { tripStopFromLocation } from "@/trip/route";
 import type { ResolvedTrip } from "@/trip/spec";
 import {
   clampSpeedScale,
@@ -24,6 +25,7 @@ export const TRIP_STORAGE_KEY = "flyby-trip-v1";
 export interface TripStore {
   title: string;
   stops: TripStop[];
+  home: TripStop | null;
   theme: ThemeMode;
   pace: PaceMode;
   speedScale: number;
@@ -31,6 +33,8 @@ export interface TripStore {
   exportResolution: ExportResolution;
   exportFps: ExportFps;
   setTitle: (title: string) => void;
+  setHome: (location: LocationOption | null) => void;
+  setStopRoundTrip: (id: string, roundTrip: boolean) => void;
   addStop: (location: LocationOption) => TripStop;
   removeStop: (id: string) => void;
   reorderStops: (fromIndex: number, toIndex: number) => void;
@@ -71,6 +75,7 @@ export const useTripStore = create<TripStore>()(
     (set) => ({
       title: DEFAULT_TRIP_TITLE,
       stops: cloneSampleStops(),
+      home: null,
       theme: "daylight",
       pace: "normal",
       speedScale: 1,
@@ -79,6 +84,20 @@ export const useTripStore = create<TripStore>()(
       exportFps: 30,
 
       setTitle: (title) => set({ title }),
+      setHome: (location) => set({ home: location ? tripStopFromLocation(location) : null }),
+      setStopRoundTrip: (id, roundTrip) =>
+        set((state) => {
+          if (!state.stops.some((stop) => stop.id === id)) return state;
+          return {
+            stops: state.stops.map((stop) => {
+              if (stop.id !== id) return stop;
+              const next: TripStop = { ...stop };
+              if (roundTrip) delete next.roundTrip;
+              else next.roundTrip = false;
+              return next;
+            }),
+          };
+        }),
 
       addStop: (location) => {
         const stop: TripStop = {
@@ -178,7 +197,7 @@ export const useTripStore = create<TripStore>()(
       applyTrip: (trip) =>
         set({
           title: trip.title,
-          stops: trip.stops.map(({ location, month, year, label }) => {
+          stops: trip.stops.map(({ location, month, year, roundTrip, label }) => {
             const stop: TripStop = {
               id: createStopId(),
               locationId: location.id,
@@ -193,8 +212,10 @@ export const useTripStore = create<TripStore>()(
             };
             if (month !== undefined) stop.month = month;
             if (year !== undefined) stop.year = year;
+            if (roundTrip === false) stop.roundTrip = false;
             return stop;
           }),
+          home: trip.home ? tripStopFromLocation(trip.home) : null,
           theme: trip.theme,
           pace: trip.pace,
           speedScale: trip.speedScale,
@@ -206,6 +227,7 @@ export const useTripStore = create<TripStore>()(
         set({
           title: DEFAULT_TRIP_TITLE,
           stops: cloneSampleStops(),
+          home: null,
         }),
 
       clearStops: () => set({ stops: [] }),
@@ -219,6 +241,7 @@ export const useTripStore = create<TripStore>()(
       partialize: (state) => ({
         title: state.title,
         stops: state.stops,
+        home: state.home,
         theme: state.theme,
         pace: state.pace,
         speedScale: state.speedScale,

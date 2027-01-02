@@ -1045,6 +1045,8 @@ export class GlobeRenderer {
   ];
   private legs: LegRig[] = [];
   private pins: PinRig[] = [];
+  private pinIndexByStopIndex: number[] = [];
+  private pinSwatchByPinIndex: number[] = [];
   private stopsSignature = "";
 
   // Airliner
@@ -1643,6 +1645,8 @@ export class GlobeRenderer {
 
     this.clearLegs();
     this.pins = [];
+    this.pinIndexByStopIndex = [];
+    this.pinSwatchByPinIndex = [];
     this.scene.clear();
 
     for (const geometry of this.ownedGeometries) geometry.dispose();
@@ -2274,10 +2278,29 @@ export class GlobeRenderer {
     // ── Stop pins ──
     this.pinsRoot.clear();
     this.pins = [];
+    this.pinIndexByStopIndex = [];
+    this.pinSwatchByPinIndex = [];
+    const pinIndexByCoordinate = new Map<string, number>();
     for (let i = 0; i < stops.length; i++) {
       const stop = stops[i];
-      if (!stop) continue;
-      const pinMaterials = this.pinMaterialSets[stopSwatchIndex(i)]!;
+      if (!stop) {
+        this.pinIndexByStopIndex.push(-1);
+        continue;
+      }
+      // Round-trip routes revisit home as a separate stop; share one pin there
+      // so repeated home waypoints do not stack overlapping glows.
+      const coordinateKey = `${stop.lat},${stop.lng}`;
+      const existingPinIndex = pinIndexByCoordinate.get(coordinateKey);
+      if (existingPinIndex !== undefined) {
+        this.pinIndexByStopIndex.push(existingPinIndex);
+        continue;
+      }
+      const pinIndex = this.pins.length;
+      const swatchIndex = stopSwatchIndex(i);
+      pinIndexByCoordinate.set(coordinateKey, pinIndex);
+      this.pinIndexByStopIndex.push(pinIndex);
+      this.pinSwatchByPinIndex.push(swatchIndex);
+      const pinMaterials = this.pinMaterialSets[swatchIndex]!;
       const [ux, uy, uz] = latLngToVec3(stop.lat, stop.lng, 1);
       const up = new THREE.Vector3(ux, uy, uz).normalize();
 
@@ -2333,17 +2356,26 @@ export class GlobeRenderer {
     // While parked, the airliner itself marks the active stop; a beacon there
     // would sit between the camera and wash the plane out.
     const hideActivePin = isStopPhase && frame.planePosition !== null;
+    const activePinIndex = activeIndex >= 0 ? (this.pinIndexByStopIndex[activeIndex] ?? -1) : -1;
+    const visitedPins = new Set<number>();
+    if (activeIndex >= 0) {
+      for (let i = 0; i <= activeIndex && i < this.pinIndexByStopIndex.length; i++) {
+        const pinIndex = this.pinIndexByStopIndex[i];
+        if (pinIndex !== undefined && pinIndex >= 0) visitedPins.add(pinIndex);
+      }
+    }
 
     for (let i = 0; i < this.pins.length; i++) {
       const pin = this.pins[i];
       if (!pin) continue;
-      const isActive = i === activeIndex;
-      const visible = activeIndex >= 0 && i <= activeIndex && !(isActive && hideActivePin);
+      const isActive = i === activePinIndex;
+      const visible = visitedPins.has(i) && !(isActive && hideActivePin);
       pin.sprite.visible = visible;
       pin.core.visible = visible;
       if (!visible) continue;
 
-      const pinMaterials = this.pinMaterialSets[stopSwatchIndex(i)]!;
+      const swatchIndex = this.pinSwatchByPinIndex[i] ?? 0;
+      const pinMaterials = this.pinMaterialSets[swatchIndex]!;
       pin.sprite.material = isActive ? pinMaterials.glowActive : pinMaterials.glowVisited;
       pin.core.material = isActive ? pinMaterials.coreActive : pinMaterials.coreVisited;
 
@@ -2355,7 +2387,9 @@ export class GlobeRenderer {
     const activeStop = activeIndex >= 0 ? stops[activeIndex] : undefined;
     const showRipples = isStopPhase && activeStop !== undefined;
     const activeSwatch =
-      activeIndex >= 0 ? LEG_ARC_PALETTE[stopSwatchIndex(activeIndex)] : undefined;
+      activePinIndex >= 0
+        ? LEG_ARC_PALETTE[this.pinSwatchByPinIndex[activePinIndex] ?? 0]
+        : undefined;
     for (let k = 0; k < 2; k++) {
       const mesh = this.rippleMeshes[k];
       const material = this.rippleMaterials[k];
