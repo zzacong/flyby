@@ -100,8 +100,8 @@ function AgentPromptDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="mt-3 max-w-lg text-[12.5px] leading-snug font-semibold text-ink/65">
-          Paste it into ChatGPT, Claude, or any agent, add your stops where marked, and open the
-          link it builds in Flyby to watch and export your reel.
+          Paste it into ChatGPT, Claude, or any agent—in a new chat or after planning a trip—and
+          open the link it builds in Flyby to watch and export your reel.
         </p>
 
         <div className="mt-4">
