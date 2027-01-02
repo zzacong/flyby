@@ -235,7 +235,7 @@ export const useTripStore = create<TripStore>()(
       applyTrip: (trip) =>
         set({
           title: trip.title,
-          stops: trip.stops.map(({ location, month, year, roundTrip, label }) => {
+          stops: trip.stops.map(({ location, month, year, roundTrip, transport, label }) => {
             const stop: TripStop = {
               id: createStopId(),
               locationId: location.id,
@@ -251,6 +251,7 @@ export const useTripStore = create<TripStore>()(
             if (month !== undefined) stop.month = month;
             if (year !== undefined) stop.year = year;
             if (roundTrip === false) stop.roundTrip = false;
+            if (transport !== undefined && transport !== "plane") stop.transport = transport;
             return stop;
           }),
           home: trip.home ? tripStopFromLocation(trip.home) : null,

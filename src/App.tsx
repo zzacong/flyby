@@ -21,7 +21,7 @@ import { parseTripInput } from "@/trip/spec";
 
 import { EXPORT_RESOLUTIONS, type TripTimeline } from "./types";
 
-const TRIP_URL_PARAMS = ["trip", "stops", "title", "theme", "speed"] as const;
+const TRIP_URL_PARAMS = ["trip", "stops", "modes", "title", "theme", "speed"] as const;
 
 interface TransferDraft {
   input: string;

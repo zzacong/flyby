@@ -1,7 +1,15 @@
 import { getLocationById } from "@/data/locations";
-import { clampSpeedScale, DEFAULT_TRIP_TITLE, type LocationOption, type ThemeMode } from "@/types";
+import {
+  clampSpeedScale,
+  DEFAULT_TRIP_TITLE,
+  isStopTransport,
+  type LocationOption,
+  type StopTransport,
+  type ThemeMode,
+} from "@/types";
 
 const STOPS_PARAM = "stops";
+const MODES_PARAM = "modes";
 const TITLE_PARAM = "title";
 const THEME_PARAM = "theme";
 const SPEED_PARAM = "speed";
@@ -12,6 +20,7 @@ export interface LegacyStopsTripStop {
   country: string;
   month?: number;
   year?: number;
+  transport?: StopTransport;
 }
 
 export interface LegacyStopsTrip {
@@ -101,13 +110,17 @@ export function parseLegacyStopsUrl(search: string): LegacyStopsTrip | null {
   if (!params.has(STOPS_PARAM)) return null;
 
   const rawStops = params.get(STOPS_PARAM) ?? "";
-  const stops =
-    rawStops.length === 0
-      ? []
-      : rawStops
-          .split(",")
-          .map(parseStopToken)
-          .filter((stop): stop is LegacyStopsTripStop => stop !== null);
+  const rawTokens = rawStops.length === 0 ? [] : rawStops.split(",");
+  const rawModes = (params.get(MODES_PARAM) ?? "").split(",").map((mode) => mode.trim());
+
+  const stops: LegacyStopsTripStop[] = [];
+  rawTokens.forEach((token, index) => {
+    const stop = parseStopToken(token);
+    if (!stop) return;
+    const mode = rawModes[index];
+    if (mode && isStopTransport(mode) && mode !== "plane") stop.transport = mode;
+    stops.push(stop);
+  });
 
   const title = params.get(TITLE_PARAM) ?? DEFAULT_TRIP_TITLE;
   const theme: ThemeMode = params.get(THEME_PARAM) === "night" ? "night" : "daylight";
