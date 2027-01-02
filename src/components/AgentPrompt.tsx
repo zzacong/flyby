@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, Copy, Sparkles, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { copyTextToClipboard } from "@/lib/exportDelivery";
 import { buildAgentPrompt, FLYBY_SITE_URL } from "@/trip/agentPrompt";
@@ -65,7 +66,7 @@ function AgentPromptDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink/55 p-4 backdrop-blur-[2px]"
       onMouseDown={handleBackdropMouseDown}
@@ -127,7 +128,8 @@ function AgentPromptDialog({ onClose }: { onClose: () => void }) {
           </a>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
