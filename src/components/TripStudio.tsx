@@ -1488,7 +1488,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
 
           <section
             aria-label="Build a trip with an AI agent"
-            className="relative z-20 order-0 mt-4 px-5 sm:px-8 xl:order-none xl:col-span-2 xl:mt-2 xl:self-start xl:px-0 xl:pt-0"
+            className="relative z-20 order-0 mt-5 px-5 sm:px-8 xl:order-none xl:col-span-2 xl:mt-6 xl:self-start xl:px-0 xl:pt-0"
           >
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[18px] border-2 border-ink bg-sun px-3.5 py-2 shadow-stamp-sm sm:px-4">
               <div className="flex min-w-0 items-center gap-2.5">
