@@ -16,7 +16,8 @@ const OG_IMAGE_ALT =
   "Flyby — Your trips, Reel-ready. Turn your route into a 9:16 globe flight video for Instagram Reels.";
 
 // Runs before first paint so a share link or saved trip never flashes the SSR default stops.
-const BOOT_VISIBILITY_SCRIPT = `(function(){var hide=false;try{var p=new URLSearchParams(location.search);if(p.has("trip")||p.has("stops"))hide=true}catch(e){}try{if(localStorage.getItem(${JSON.stringify(TRIP_STORAGE_KEY)}))hide=true}catch(e){}if(hide)document.documentElement.classList.add("trip-link-booting")})()`;
+// Only the studio ("/") resolves trips, so other routes should never wait on this class.
+const BOOT_VISIBILITY_SCRIPT = `(function(){if(location.pathname!=="/")return;var hide=false;try{var p=new URLSearchParams(location.search);if(p.has("trip")||p.has("stops"))hide=true}catch(e){}try{if(localStorage.getItem(${JSON.stringify(TRIP_STORAGE_KEY)}))hide=true}catch(e){}if(hide)document.documentElement.classList.add("trip-link-booting")})()`;
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -74,7 +75,6 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "canonical", href: SITE_URL },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
       { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
     ],
