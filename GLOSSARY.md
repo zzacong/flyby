@@ -3,6 +3,9 @@
 Domain vocabulary used across Flyby's engine, store, and UI.
 
 - **Stop (`TripStop`)**: One ordered destination in the user's itinerary—either a city or a country—carrying coordinates, flag, ISO codes, and optional `month`/`year` display labels. Route playback always follows list order regardless of dates.
+- **Home city**: Optional base location alongside the destination list. When set, playback starts at home and returns there after each destination whose per-stop round trip is enabled.
+- **Per-stop round trip (`TripStop.roundTrip`)**: Toggle on each destination (default on) controlling whether the flight returns to the home city after that stop or continues straight to the next one.
+- **Route plan**: The playback stop sequence produced from destinations + home city + per-stop round trip flags. Playback stop indices can include repeated home waypoints, so UI destination rows map through the route plan instead of assuming matching indices.
 - **Leg**: A single flight between consecutive stops (`stops[i]` → `stops[i + 1]`), following the elevated great-circle (slerp) arc.
 - **Timeline (`TripTimeline`)**: The deterministic sequence of segments computed by `buildTimeline(stops, pace)`. Total duration is dynamic and scales with stop count, leg distances, and pace.
 - **Phase (`TimelinePhase`)**:

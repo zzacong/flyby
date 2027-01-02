@@ -16,6 +16,7 @@ import {
 import { GlobeRenderer } from "@/engine/globeRenderer";
 import { PreviewController, pixelRatio, type PreviewSize } from "@/engine/previewController";
 import { useTripStore } from "@/store/useTripStore";
+import { stopReturnsHome } from "@/trip/route";
 import { SPEED_SCALE_MAX, SPEED_SCALE_MIN, type ThemeMode, type TripTimeline } from "@/types";
 
 export interface StudioModel {
@@ -282,6 +283,7 @@ export function useItineraryEditor(
   onExport: () => void,
 ) {
   const stops = useTripStore((state) => state.stops);
+  const home = useTripStore((state) => state.home);
   const theme = useTripStore((state) => state.theme);
   const speedScale = useTripStore((state) => state.speedScale);
   const showSafeZones = useTripStore((state) => state.showSafeZones);
@@ -292,6 +294,8 @@ export function useItineraryEditor(
   const reorderStops = useTripStore((state) => state.reorderStops);
   const updateStopTime = useTripStore((state) => state.updateStopTime);
   const replaceStopLocation = useTripStore((state) => state.replaceStopLocation);
+  const setHome = useTripStore((state) => state.setHome);
+  const setStopRoundTrip = useTripStore((state) => state.setStopRoundTrip);
   const setTheme = useTripStore((state) => state.setTheme);
   const setPace = useTripStore((state) => state.setPace);
   const setSpeedScale = useTripStore((state) => state.setSpeedScale);
@@ -336,6 +340,15 @@ export function useItineraryEditor(
       updateStopTime(id, time);
     },
     [updateStopTime],
+  );
+
+  const handleToggleRoundTrip = useCallback(
+    (id: string) => {
+      const target = useTripStore.getState().stops.find((stop) => stop.id === id);
+      if (!target) return;
+      setStopRoundTrip(id, !stopReturnsHome(target));
+    },
+    [setStopRoundTrip],
   );
 
   const handleStartReplace = useCallback((id: string) => {
@@ -446,11 +459,14 @@ export function useItineraryEditor(
 
   return {
     stops,
+    home,
     theme,
     speedScale,
     showSafeZones,
     exportResolution,
     exportFps,
+    setHome,
+    setStopRoundTrip,
     setTheme,
     setPace,
     setSpeedScale,
@@ -467,6 +483,7 @@ export function useItineraryEditor(
     handleToggleMonth,
     handleCloseMonth,
     handleChangeTime,
+    handleToggleRoundTrip,
     handleStartReplace,
     handleCancelReplace,
     handleReplaceLocation,

@@ -23,6 +23,8 @@ export interface TripSpecStop {
   place: string;
   month?: number;
   year?: number;
+  /** Per-destination round trip; defaults to true when a home city is set. */
+  roundTrip?: boolean;
 }
 
 export interface TripSpec {
@@ -33,6 +35,8 @@ export interface TripSpec {
   speedScale?: number;
   fps: ExportFps;
   resolution: ExportResolution;
+  /** Optional home city the trip starts from and returns to after round-trip stops. */
+  home?: string;
   stops: TripSpecStop[];
 }
 
@@ -40,6 +44,7 @@ export interface ResolvedTripStop {
   location: LocationOption;
   month?: number;
   year?: number;
+  roundTrip?: boolean;
   /** Legacy `?stops=` links can carry custom display labels. */
   label?: { name: string; country: string };
 }
@@ -51,6 +56,7 @@ export interface ResolvedTrip {
   speedScale: number;
   exportResolution: ExportResolution;
   exportFps: ExportFps;
+  home: LocationOption | null;
   stops: ResolvedTripStop[];
 }
 
@@ -61,6 +67,7 @@ export type TripSpecResult =
 export interface TripStateLike {
   title: string;
   stops: readonly TripStop[];
+  home: TripStop | null;
   theme: ThemeMode;
   pace: PaceMode;
   speedScale: number;
@@ -76,9 +83,10 @@ const TOP_LEVEL_KEYS = new Set([
   "speedScale",
   "fps",
   "resolution",
+  "home",
   "stops",
 ]);
-const STOP_KEYS = new Set(["place", "month", "year"]);
+const STOP_KEYS = new Set(["place", "month", "year", "roundTrip"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -111,6 +119,7 @@ function decodeBase64Url(value: string): string | null {
 export function tripSpecFromState(state: TripStateLike): TripSpec {
   const presetSpeed = PACE_SPEED_PRESETS[state.pace];
   const customSpeedScale = state.speedScale !== presetSpeed ? { speedScale: state.speedScale } : {};
+  const home = state.home ? { home: formatPlace(state.home) } : {};
   return {
     v: TRIP_SPEC_VERSION,
     title: state.title.trim(),
@@ -119,10 +128,12 @@ export function tripSpecFromState(state: TripStateLike): TripSpec {
     ...customSpeedScale,
     fps: state.exportFps,
     resolution: state.exportResolution,
+    ...home,
     stops: state.stops.map((stop) => {
       const specStop: TripSpecStop = { place: formatPlace(stop) };
       if (stop.month !== undefined) specStop.month = stop.month;
       if (stop.year !== undefined) specStop.year = stop.year;
+      if (stop.roundTrip === false) specStop.roundTrip = false;
       return specStop;
     }),
   };
@@ -216,6 +227,27 @@ export function parseTripSpec(input: unknown): TripSpecResult {
     }
   }
 
+  let home: LocationOption | null = null;
+  if (input.home !== undefined) {
+    if (typeof input.home !== "string" || input.home.trim().length === 0) {
+      errors.push("home must be a non-empty place string.");
+    } else {
+      const homeMatch = resolvePlace(input.home);
+      if (homeMatch.kind === "unknown") {
+        const hints = homeMatch.suggestions.map((option) => `"${displayPlace(option)}"`).join(", ");
+        const hintText = hints ? ` Did you mean ${hints}?` : "";
+        errors.push(`home: unknown place "${input.home}".${hintText}`);
+      } else if (homeMatch.kind === "ambiguous") {
+        const candidates = homeMatch.candidates
+          .map((option) => `${displayPlace(option)} [${option.id}]`)
+          .join(", ");
+        errors.push(`home: "${input.home}" is ambiguous. Use one of: ${candidates}.`);
+      } else {
+        home = homeMatch.location;
+      }
+    }
+  }
+
   const stops: ResolvedTripStop[] = [];
   if (!Array.isArray(input.stops)) {
     errors.push('stops must be an array of place strings or {"place": ...} objects.');
@@ -225,6 +257,7 @@ export function parseTripSpec(input: unknown): TripSpecResult {
       let rawPlace: unknown;
       let rawMonth: unknown;
       let rawYear: unknown;
+      let rawRoundTrip: unknown;
 
       if (typeof rawStop === "string") {
         rawPlace = rawStop;
@@ -235,6 +268,7 @@ export function parseTripSpec(input: unknown): TripSpecResult {
         rawPlace = rawStop.place;
         rawMonth = rawStop.month;
         rawYear = rawStop.year;
+        rawRoundTrip = rawStop.roundTrip;
       } else {
         errors.push(`${path} must be a place string or an object with a "place" field.`);
         return;
@@ -290,10 +324,20 @@ export function parseTripSpec(input: unknown): TripSpecResult {
         }
       }
 
+      let roundTrip = true;
+      if (rawRoundTrip !== undefined) {
+        if (typeof rawRoundTrip !== "boolean") {
+          errors.push(`${path}.roundTrip must be true or false.`);
+        } else {
+          roundTrip = rawRoundTrip;
+        }
+      }
+
       stops.push({
         location: placeMatch.location,
         ...(month !== undefined ? { month } : {}),
         ...(year !== undefined ? { year } : {}),
+        ...(roundTrip === false ? { roundTrip: false } : {}),
       });
     });
   }
@@ -309,6 +353,7 @@ export function parseTripSpec(input: unknown): TripSpecResult {
       speedScale,
       exportResolution,
       exportFps: fps,
+      home,
       stops,
     },
     warnings,
@@ -327,6 +372,7 @@ function tripFromLegacySearch(search: string): TripSpecResult | null {
       speedScale: legacy.speedScale,
       exportResolution: "1080p",
       exportFps: 30,
+      home: null,
       stops: legacy.stops.map(({ location, name, country, month, year }) => ({
         location,
         ...(name !== location.name || country !== location.country

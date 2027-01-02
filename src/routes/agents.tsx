@@ -44,10 +44,16 @@ const SPEC_ROWS: readonly { field: string; type: string; notes: string }[] = [
   { field: "fps", type: "30 | 60", notes: "Defaults to 30." },
   { field: "resolution", type: '"1080p" | "1440p"', notes: "Defaults to 1080p." },
   {
+    field: "home",
+    type: "string",
+    notes:
+      "Optional home city (same place format as stops). The route starts there and returns after each stop with roundTrip enabled. If home is omitted, roundTrip has no effect and stops fly in list order.",
+  },
+  {
     field: "stops",
     type: "array",
     notes:
-      'Required. Each item is a place string or {"place", "month"?, "year"?}. month is 1–12, year is 1900–2100.',
+      'Required. Each item is a place string or {"place", "month"?, "year"?, "roundTrip"?}. month is 1–12, year is 1900–2100, roundTrip defaults to true (set false to continue straight to the next stop without returning home).',
   },
 ];
 
