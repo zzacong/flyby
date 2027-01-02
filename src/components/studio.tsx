@@ -31,6 +31,7 @@ export interface StudioModel {
   exportPercent: number;
   onExport: () => void;
   onCancelExport: () => void;
+  previewControlRef: RefObject<PreviewControl | null>;
   onSelectStop: (index: number) => void;
   onOpenTransfer: () => void;
 }
@@ -98,6 +99,11 @@ export function usePlayback(
 
 const FALLBACK_SIZE: PreviewSize = { width: 360, height: 640 };
 
+export interface PreviewControl {
+  release: () => void;
+  restore: () => void;
+}
+
 interface PreviewSurfaceProps {
   timeline: TripTimeline;
   timeSec: number;
@@ -105,6 +111,9 @@ interface PreviewSurfaceProps {
   playing: boolean;
   theme: ThemeMode;
   showSafeZones: boolean;
+  exporting: boolean;
+  exportPercent: number;
+  controlRef: RefObject<PreviewControl | null>;
   onScrubberFrame: (timeSec: number, duration: number) => void;
   className?: string;
   children?: ReactNode;
@@ -117,6 +126,9 @@ function PreviewSurfaceComponent({
   playing,
   theme,
   showSafeZones,
+  exporting,
+  exportPercent,
+  controlRef,
   onScrubberFrame,
   className,
   children,
@@ -175,48 +187,88 @@ function PreviewSurfaceComponent({
   );
 
   // Own the WebGL canvas imperatively so StrictMode remounts always get a fresh context.
-  const handleGlobeHostRef = useCallback((host: HTMLDivElement | null) => {
-    if (!host) return;
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
-    canvas.className = "block h-full w-full";
-    host.replaceChildren(canvas);
+  const handleGlobeHostRef = useCallback(
+    (host: HTMLDivElement | null) => {
+      if (!host) return;
+      let cancelled = false;
+      let mountSeq = 0;
+      let renderer: GlobeRenderer | null = null;
 
-    let cancelled = false;
-    let renderer: GlobeRenderer;
-    try {
-      const initial = sizeRef.current;
-      renderer = new GlobeRenderer({
-        canvas,
-        width: initial.width,
-        height: initial.height,
-        pixelRatio: pixelRatio(),
-        onEarthStatus: (status) => {
-          if (!cancelled) setSharpening(status.pendingSharp);
+      const teardown = (notify: boolean) => {
+        mountSeq += 1;
+        const previous = renderer;
+        renderer = null;
+        if (previous) {
+          if (globeRef.current === previous) globeRef.current = null;
+          previous.dispose();
+          previous.canvas.remove();
+        }
+        host.replaceChildren();
+        if (notify) {
+          setReady(false);
+          setSharpening(false);
+        }
+      };
+
+      const mount = () => {
+        const seq = mountSeq + 1;
+        mountSeq = seq;
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-hidden", "true");
+        canvas.className = "block h-full w-full";
+        host.replaceChildren(canvas);
+
+        let next: GlobeRenderer;
+        try {
+          const initial = sizeRef.current;
+          next = new GlobeRenderer({
+            canvas,
+            width: initial.width,
+            height: initial.height,
+            pixelRatio: pixelRatio(),
+            onEarthStatus: (status) => {
+              if (!cancelled && seq === mountSeq) setSharpening(status.pendingSharp);
+            },
+          });
+        } catch (error) {
+          console.error("Flyby: could not create the WebGL globe.", error);
+          return;
+        }
+        renderer = next;
+
+        next
+          .whenReady()
+          .then(() => {
+            if (cancelled || seq !== mountSeq || renderer !== next) return;
+            globeRef.current = next;
+            setReady(true);
+          })
+          .catch((error: unknown) => {
+            console.error("Flyby: globe renderer failed to initialise.", error);
+          });
+      };
+
+      const control: PreviewControl = {
+        release: () => {
+          if (cancelled) return;
+          teardown(true);
         },
-      });
-    } catch (error) {
-      console.error("Flyby: could not create the WebGL globe.", error);
-      return;
-    }
-    globeRef.current = renderer;
+        restore: () => {
+          if (cancelled || renderer) return;
+          mount();
+        },
+      };
+      controlRef.current = control;
+      mount();
 
-    renderer
-      .whenReady()
-      .then(() => {
-        if (!cancelled) setReady(true);
-      })
-      .catch((error: unknown) => {
-        console.error("Flyby: globe renderer failed to initialise.", error);
-      });
-
-    return () => {
-      cancelled = true;
-      if (globeRef.current === renderer) globeRef.current = null;
-      renderer.dispose();
-      canvas.remove();
-    };
-  }, []);
+      return () => {
+        cancelled = true;
+        if (controlRef.current === control) controlRef.current = null;
+        teardown(false);
+      };
+    },
+    [controlRef],
+  );
 
   const handleHudCanvasRef = useCallback(
     (canvas: HTMLCanvasElement | null) => {
@@ -284,7 +336,7 @@ function PreviewSurfaceComponent({
           </span>
         </div>
       )}
-      {ready && sharpening && (
+      {ready && sharpening && !exporting && (
         <div
           role="status"
           aria-live="polite"
@@ -292,6 +344,22 @@ function PreviewSurfaceComponent({
         >
           <LoaderCircle className="size-3 animate-spin text-coral" strokeWidth={2.4} aria-hidden />
           Sharpening map…
+        </div>
+      )}
+      {exporting && stops.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-4 grid place-items-center bg-night/75 backdrop-blur-[2px]"
+        >
+          <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
+            <LoaderCircle
+              className="size-3.5 animate-spin text-coral"
+              strokeWidth={2.4}
+              aria-hidden
+            />
+            Rolling your reel… {Math.round(exportPercent)}%
+          </span>
         </div>
       )}
       {children}

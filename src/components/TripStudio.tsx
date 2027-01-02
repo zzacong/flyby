@@ -1390,6 +1390,9 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   playing={model.playing}
                   theme={theme}
                   showSafeZones={showSafeZones}
+                  exporting={model.exporting}
+                  exportPercent={model.exportPercent}
+                  controlRef={model.previewControlRef}
                   onScrubberFrame={scrubber.onScrubberFrame}
                   className="w-[min(68vw,300px)] rounded-[21px] xl:h-[min(calc(100dvh-380px),545px)] xl:w-auto"
                 >

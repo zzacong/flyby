@@ -2382,6 +2382,9 @@ export class GlobeRenderer {
     this.ownedTextures.length = 0;
 
     this.renderer.dispose();
+    // Explicitly drop the context so mobile browsers reclaim the GPU backing
+    // store before another renderer (e.g. export) allocates its textures.
+    this.renderer.forceContextLoss();
   }
 
   // ── Setup helpers ─────────────────────────────────────────────────────────

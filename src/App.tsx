@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import { ExportResultSheet, type ExportedVideo } from "@/components/ExportResultSheet";
 import { InAppBrowserBanner, InAppBrowserDialog } from "@/components/InAppBrowserNotice";
-import type { StudioModel } from "@/components/studio";
+import type { PreviewControl, StudioModel } from "@/components/studio";
 import { TripStudio } from "@/components/TripStudio";
 import { TripTransferDialog } from "@/components/TripTransferDialog";
 import { buildTimeline } from "@/engine/timeline";
@@ -92,6 +92,7 @@ export default function App() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferDraft, setTransferDraft] = useState<TransferDraft>({ input: "", issues: [] });
 
+  const previewControlRef = useRef<PreviewControl | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const exportedUrlRef = useRef<string | null>(null);
@@ -251,6 +252,19 @@ export default function App() {
     };
 
     try {
+      // Free the preview's WebGL context and Earth texture before allocating the
+      // export renderer; keeping both alive exhausts iOS Safari's memory budget.
+      previewControlRef.current?.release();
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        requestAnimationFrame(() => requestAnimationFrame(finish));
+        window.setTimeout(finish, 200);
+      });
       const { width, height } = EXPORT_RESOLUTIONS[exportResolution];
       const result = await exportTripToMp4({
         title: title.trim() || "Untitled trip",
@@ -295,6 +309,7 @@ export default function App() {
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
+      previewControlRef.current?.restore();
       setExportPercent(null);
     }
   }, [device.inAppBrowser, device.platform, showToast]);
@@ -359,6 +374,7 @@ export default function App() {
     exportPercent: exportPercent ?? 0,
     onExport: handleExportClick,
     onCancelExport: handleCancelExport,
+    previewControlRef,
     onSelectStop: handleSelectStop,
     onOpenTransfer: handleOpenTransfer,
   };
