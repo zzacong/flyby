@@ -77,8 +77,6 @@ export const Route = createFileRoute("/agents")({
       { property: "og:title", content: PAGE_TITLE },
       { property: "og:description", content: PAGE_DESCRIPTION },
       { property: "og:url", content: `${FLYBY_SITE_URL}/agents` },
-      { name: "twitter:title", content: PAGE_TITLE },
-      { name: "twitter:description", content: PAGE_DESCRIPTION },
     ],
     links: [{ rel: "canonical", href: `${FLYBY_SITE_URL}/agents` }],
   }),

@@ -11,7 +11,7 @@ import appCss from "@/index.css?url";
 const SITE_URL = "https://flyby.zzacong.com";
 const SITE_TITLE = "Flyby — Turn Trips Into Reel-Ready Flight Videos";
 const SITE_DESCRIPTION =
-  "Flyby is the free browser video maker that turns your travel route into a 9:16 Instagram Reel on a 3D globe. Add your stops, watch the flight, and export MP4 — no sign-up, no uploads.";
+  "Flyby is a free browser video maker that turns your travel route into a 9:16 Instagram Reel on a 3D globe. Add stops and export MP4 — no sign-up, no uploads.";
 const OG_IMAGE_ALT =
   "Flyby — Your trips, Reel-ready. Turn your route into a 9:16 globe flight video for Instagram Reels.";
 
@@ -67,10 +67,6 @@ export const Route = createRootRoute({
       { property: "og:site_name", content: "Flyby" },
       { property: "og:locale", content: "en_US" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: SITE_TITLE },
-      { name: "twitter:description", content: SITE_DESCRIPTION },
-      { name: "twitter:image", content: `${SITE_URL}/og-image.png` },
-      { name: "twitter:image:alt", content: OG_IMAGE_ALT },
       { "script:ld+json": structuredData },
     ],
     links: [
