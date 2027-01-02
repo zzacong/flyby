@@ -88,8 +88,9 @@ const CARD_ICON =
 const CHANGE_BUTTON =
   "inline-flex h-9 w-7 shrink-0 items-center justify-center rounded-full text-ink/68 transition-colors hover:bg-sun hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral";
 
-const ROW_FRAME =
-  "relative flex h-11 items-center gap-1 rounded-[13px] border-2 border-ink bg-cream pr-1 pl-2 text-ink shadow-stamp-xs transition-[background-color,box-shadow] duration-150";
+const ROW_CARD =
+  "relative rounded-[13px] border-2 border-ink bg-cream text-ink shadow-stamp-xs transition-[background-color,box-shadow] duration-150";
+const ROW_FRAME = `${ROW_CARD} flex h-11 items-center gap-1 pr-1 pl-2`;
 
 function sharedStopTransport(stops: readonly TripStop[]): StopTransport | null {
   const first = stops[0];
@@ -657,187 +658,183 @@ const StopRow = memo(function StopRow({
 
       <div
         className={cn(
-          ROW_FRAME,
-          "max-[359px]:gap-0.5",
+          ROW_CARD,
+          "flex flex-col gap-1.5 p-2 sm:h-11 sm:flex-row sm:items-center sm:gap-1 sm:py-0 sm:pr-1 sm:pl-2",
           isActive ? "bg-sun shadow-stamp-sm" : "hover:bg-white",
           isNew && "row-enter",
         )}
       >
-        <span aria-hidden className="hidden shrink-0 cursor-grab text-ink/25 2xl:block">
-          <GripVertical className="size-3.5" strokeWidth={2.2} />
-        </span>
-
-        <span
-          aria-hidden
-          className="w-5 shrink-0 text-center text-[17px] leading-none max-[359px]:hidden"
-        >
-          {stop.flag}
-        </span>
-        <span className="shrink-0 font-dm-mono text-[9px] leading-none text-ink/45 tabular-nums max-[359px]:hidden">
-          {String(index + 1).padStart(2, "0")}
-        </span>
-
-        <button
-          type="button"
-          onClick={() => onPreview(index)}
-          aria-label={`Preview stop ${index + 1}: ${stop.name}${stop.country ? `, ${stop.country}` : ""}`}
-          aria-current={isActive ? "true" : undefined}
-          title={stop.country ? `${stop.name}, ${stop.country}` : stop.name}
-          className="flex min-w-0 flex-1 cursor-pointer flex-col items-start justify-center rounded-md px-1 text-left leading-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral md:flex-row md:items-baseline md:justify-start md:gap-1.5"
-        >
-          <span className="block max-w-full truncate text-[15px] leading-[1.05] font-extrabold tracking-[-0.03em]">
-            {stop.name}
+        <div className="flex min-w-0 items-center gap-1 sm:contents">
+          <span aria-hidden className="hidden shrink-0 cursor-grab text-ink/25 2xl:block">
+            <GripVertical className="size-3.5" strokeWidth={2.2} />
           </span>
-          {stop.country && (
-            <span className="block max-w-full truncate text-[9.5px] leading-[1.15] font-bold text-ink/50 md:hidden 2xl:inline 2xl:text-[11px] 2xl:leading-none 2xl:font-semibold 2xl:text-ink/55">
-              {stop.country}
+
+          <span aria-hidden className="w-5 shrink-0 text-center text-[17px] leading-none">
+            {stop.flag}
+          </span>
+          <span className="shrink-0 font-dm-mono text-[9px] leading-none text-ink/45 tabular-nums">
+            {String(index + 1).padStart(2, "0")}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => onPreview(index)}
+            aria-label={`Preview stop ${index + 1}: ${stop.name}${stop.country ? `, ${stop.country}` : ""}`}
+            aria-current={isActive ? "true" : undefined}
+            title={stop.country ? `${stop.name}, ${stop.country}` : stop.name}
+            className="flex min-w-0 flex-1 cursor-pointer flex-row items-baseline gap-1.5 rounded-md px-1 text-left leading-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral"
+          >
+            <span className="block max-w-full shrink-0 truncate text-[15px] leading-[1.05] font-extrabold tracking-[-0.03em]">
+              {stop.name}
             </span>
-          )}
-        </button>
-
-        {homeName && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={returnsHome}
-            aria-label={`Round trip back to ${homeName} after ${stop.name}`}
-            title={
-              returnsHome
-                ? `Round trip: flies back to ${homeName} after ${stop.name}`
-                : `One-way: continues from ${stop.name} without flying back to ${homeName}`
-            }
-            onClick={() => onToggleRoundTrip(stop.id)}
-            className={cn(
-              "inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 rounded-full border-2 p-0 text-[9px] leading-none font-extrabold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral 2xl:w-24 2xl:px-2",
-              returnsHome
-                ? "border-ink bg-sun text-ink hover:bg-sun-soft"
-                : "border-ink/30 bg-white/70 text-ink/45 hover:border-ink hover:bg-white hover:text-ink/70",
+            {stop.country && (
+              <span className="block max-w-full min-w-0 truncate text-[9.5px] leading-[1.15] font-bold text-ink/50 md:hidden 2xl:inline 2xl:text-[11px] 2xl:leading-none 2xl:font-semibold 2xl:text-ink/55">
+                {stop.country}
+              </span>
             )}
-          >
-            <RotateCcw className="size-3 shrink-0" strokeWidth={2.3} aria-hidden />
-            <span className="hidden 2xl:inline">{returnsHome ? "Round trip" : "One-way"}</span>
           </button>
-        )}
-
-        <div ref={transportAnchorRef} className="relative shrink-0">
-          <button
-            type="button"
-            data-transport-trigger
-            onClick={() => onToggleTransport(stop.id)}
-            aria-haspopup="dialog"
-            aria-expanded={isEditingTransport}
-            title={`Travel mode: ${transportMeta.label}`}
-            aria-label={`Travel mode for ${stop.name}: ${transportMeta.label}. Change travel mode`}
-            className={cn(
-              "inline-flex size-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral",
-              transport === "plane"
-                ? "border-transparent bg-ink/8 text-ink/55 hover:border-ink hover:bg-ink hover:text-white"
-                : "border-ink bg-coral text-white hover:bg-ink",
-            )}
-          >
-            <TransportIcon className="size-3.5" strokeWidth={2.2} aria-hidden />
-          </button>
-          {isEditingTransport && (
-            <TransportPicker
-              stopName={stop.name}
-              transport={transport}
-              stopCount={totalStops}
-              anchorRef={transportAnchorRef}
-              onChange={(next) => onChangeTransport(stop.id, next)}
-              onChangeAll={onChangeAllTransport}
-              onClose={onCloseTransport}
-            />
-          )}
         </div>
 
-        <div ref={anchorRef} className="relative shrink-0">
-          <button
-            type="button"
-            data-month-trigger
-            onClick={() => onToggleMonth(stop.id)}
-            aria-haspopup="dialog"
-            aria-expanded={isEditingTime}
-            title={hasTime ? "Edit month" : "Add a month to this stop"}
-            aria-label={
-              hasTime
-                ? `Month for ${stop.name}: ${timeLabel}. Edit month`
-                : `Add month for ${stop.name}`
-            }
-            className={cn(
-              "inline-flex h-6 w-16 items-center justify-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
-              hasTime
-                ? "bg-ink text-white hover:bg-ink-soft"
-                : "bg-ink/8 text-ink/55 hover:bg-ink hover:text-white",
+        <div className="flex items-center justify-between gap-2 sm:contents">
+          <div className="flex shrink-0 items-center gap-1.5 sm:contents">
+            {homeName && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={returnsHome}
+                aria-label={`Round trip back to ${homeName} after ${stop.name}`}
+                title={
+                  returnsHome
+                    ? `Round trip: flies back to ${homeName} after ${stop.name}`
+                    : `One-way: continues from ${stop.name} without flying back to ${homeName}`
+                }
+                onClick={() => onToggleRoundTrip(stop.id)}
+                className={cn(
+                  "inline-flex h-6 w-6 shrink-0 items-center justify-center gap-1 rounded-full border-2 p-0 text-[9px] leading-none font-extrabold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral 2xl:w-24 2xl:px-2",
+                  returnsHome
+                    ? "border-ink bg-sun text-ink hover:bg-sun-soft"
+                    : "border-ink/30 bg-white/70 text-ink/45 hover:border-ink hover:bg-white hover:text-ink/70",
+                )}
+              >
+                <RotateCcw className="size-3 shrink-0" strokeWidth={2.3} aria-hidden />
+                <span className="hidden 2xl:inline">{returnsHome ? "Round trip" : "One-way"}</span>
+              </button>
             )}
-          >
-            {hasTime ? (
-              <>
-                <CalendarDays
-                  className="hidden size-3 max-[359px]:block"
-                  strokeWidth={2}
-                  aria-hidden
+
+            <div ref={transportAnchorRef} className="relative shrink-0">
+              <button
+                type="button"
+                data-transport-trigger
+                onClick={() => onToggleTransport(stop.id)}
+                aria-haspopup="dialog"
+                aria-expanded={isEditingTransport}
+                title={`Travel mode: ${transportMeta.label}`}
+                aria-label={`Travel mode for ${stop.name}: ${transportMeta.label}. Change travel mode`}
+                className={cn(
+                  "inline-flex size-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-coral",
+                  transport === "plane"
+                    ? "border-transparent bg-ink/8 text-ink/55 hover:border-ink hover:bg-ink hover:text-white"
+                    : "border-ink bg-coral text-white hover:bg-ink",
+                )}
+              >
+                <TransportIcon className="size-3.5" strokeWidth={2.2} aria-hidden />
+              </button>
+              {isEditingTransport && (
+                <TransportPicker
+                  stopName={stop.name}
+                  transport={transport}
+                  stopCount={totalStops}
+                  anchorRef={transportAnchorRef}
+                  onChange={(next) => onChangeTransport(stop.id, next)}
+                  onChangeAll={onChangeAllTransport}
+                  onClose={onCloseTransport}
                 />
-                <span className="tabular-nums max-[359px]:hidden">{timeLabel}</span>
-              </>
-            ) : (
-              <>
-                <CalendarDays className="size-3" strokeWidth={2} aria-hidden />
-                <span className="max-[359px]:hidden">Date</span>
-              </>
-            )}
-          </button>
-          {isEditingTime && (
-            <MonthPicker
-              stopName={stop.name}
-              month={stop.month}
-              year={stop.year}
-              anchorRef={anchorRef}
-              onChange={(time) => onChangeTime(stop.id, time)}
-              onClose={onCloseMonth}
-              placement="top"
-            />
-          )}
-        </div>
+              )}
+            </div>
 
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => onStartReplace(stop.id)}
-            title="Change location"
-            aria-label={`Change location for ${stop.name}`}
-            className={CHANGE_BUTTON}
-          >
-            <ArrowLeftRight className="size-3.5" strokeWidth={2.2} aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => onMove(index, -1)}
-            disabled={index === 0}
-            title="Move earlier"
-            aria-label={`Move ${stop.name} earlier`}
-            className={CARD_ICON}
-          >
-            <ArrowUp className="size-3.5" strokeWidth={2.3} aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => onMove(index, 1)}
-            disabled={index === totalStops - 1}
-            title="Move later"
-            aria-label={`Move ${stop.name} later`}
-            className={CARD_ICON}
-          >
-            <ArrowDown className="size-3.5" strokeWidth={2.3} aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => onRemove(stop.id)}
-            title="Remove stop"
-            aria-label={`Remove ${stop.name}`}
-            className={cn(CARD_ICON, "enabled:hover:bg-coral enabled:hover:text-white")}
-          >
-            <Trash2 className="size-3.25" strokeWidth={2} aria-hidden />
-          </button>
+            <div ref={anchorRef} className="relative shrink-0">
+              <button
+                type="button"
+                data-month-trigger
+                onClick={() => onToggleMonth(stop.id)}
+                aria-haspopup="dialog"
+                aria-expanded={isEditingTime}
+                title={hasTime ? "Edit month" : "Add a month to this stop"}
+                aria-label={
+                  hasTime
+                    ? `Month for ${stop.name}: ${timeLabel}. Edit month`
+                    : `Add month for ${stop.name}`
+                }
+                className={cn(
+                  "inline-flex h-6 w-16 items-center justify-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+                  hasTime
+                    ? "bg-ink text-white hover:bg-ink-soft"
+                    : "bg-ink/8 text-ink/55 hover:bg-ink hover:text-white",
+                )}
+              >
+                {hasTime ? (
+                  <span className="tabular-nums">{timeLabel}</span>
+                ) : (
+                  <>
+                    <CalendarDays className="size-3" strokeWidth={2} aria-hidden />
+                    <span>Date</span>
+                  </>
+                )}
+              </button>
+              {isEditingTime && (
+                <MonthPicker
+                  stopName={stop.name}
+                  month={stop.month}
+                  year={stop.year}
+                  anchorRef={anchorRef}
+                  onChange={(time) => onChangeTime(stop.id, time)}
+                  onClose={onCloseMonth}
+                  placement="top"
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => onStartReplace(stop.id)}
+              title="Change location"
+              aria-label={`Change location for ${stop.name}`}
+              className={CHANGE_BUTTON}
+            >
+              <ArrowLeftRight className="size-3.5" strokeWidth={2.2} aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => onMove(index, -1)}
+              disabled={index === 0}
+              title="Move earlier"
+              aria-label={`Move ${stop.name} earlier`}
+              className={CARD_ICON}
+            >
+              <ArrowUp className="size-3.5" strokeWidth={2.3} aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => onMove(index, 1)}
+              disabled={index === totalStops - 1}
+              title="Move later"
+              aria-label={`Move ${stop.name} later`}
+              className={CARD_ICON}
+            >
+              <ArrowDown className="size-3.5" strokeWidth={2.3} aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(stop.id)}
+              title="Remove stop"
+              aria-label={`Remove ${stop.name}`}
+              className={cn(CARD_ICON, "enabled:hover:bg-coral enabled:hover:text-white")}
+            >
+              <Trash2 className="size-3.25" strokeWidth={2} aria-hidden />
+            </button>
+          </div>
         </div>
       </div>
     </li>
