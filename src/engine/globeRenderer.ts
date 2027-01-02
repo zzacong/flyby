@@ -39,7 +39,6 @@ const EARTH_SPHERE_HEIGHT_SEGMENTS = 128;
 const HIGHLIGHT_RADIUS = 1.0018;
 const ATMOSPHERE_RADIUS = 1.032;
 const HAZE_RADIUS = 1.065;
-const SHADOW_RADIUS = 1.0032;
 const RIPPLE_RADIUS = 1.0105;
 const PIN_SPRITE_RADIUS = 1.011;
 const PIN_CORE_RADIUS = 1.01;
@@ -3664,7 +3663,10 @@ export class GlobeRenderer {
 
     this.shadowGroup.visible = true;
     this.shadowGroup.scale.setScalar(scale * 0.98);
-    this.shadowGroup.position.copy(up).multiplyScalar(SHADOW_RADIUS);
+    // Keep the surface shadow beneath the plane even when close-up scaling
+    // brings the parked aircraft below the old fixed shadow radius.
+    const shadowRadius = 1 + ARC_BASE_LIFT + arcCoreRadius - 0.0005;
+    this.shadowGroup.position.copy(up).multiplyScalar(shadowRadius);
     this.orientGroup(this.shadowGroup, up, flatForward);
   }
 }
