@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { feature } from "topojson-client";
 import worldCountries from "world-atlas/countries-50m.json";
 
+import { detectDeviceInfo } from "@/lib/exportDelivery";
 import {
   stopTransport,
   type StopTransport,
@@ -55,7 +56,6 @@ const ARC_CORE_RADIUS = 0.0022;
 const ARC_GLOW_RADIUS = 0.0048;
 const ARC_HALO_RADIUS = 0.0098;
 const ARC_TUBE_SCALE_MIN = 0.06;
-const ARC_TUBE_SCALE_EPSILON = 1e-4;
 const ARC_SAMPLES = 80;
 const ARC_TUBULAR_SEGMENTS = 140;
 const ARC_LENGTH_SAMPLES = 160;
@@ -1357,10 +1357,6 @@ interface SkyRig {
 
 interface ScaledTube {
   geometry: THREE.TubeGeometry;
-  baseRadius: number;
-  positions: THREE.BufferAttribute;
-  normals: THREE.BufferAttribute;
-  centers: Float32Array;
 }
 
 interface LegRig {
@@ -1613,7 +1609,7 @@ export class GlobeRenderer {
   private cssHeight: number;
   private pixelRatio: number;
   private disposed = false;
-  private readonly loadAbortController = new AbortController();
+  private loadAbortController = new AbortController();
   private currentTheme: ThemeMode | null = null;
   private highlightKey: string | null = null;
   private lastHighlightTheme: ThemeMode | null = null;
@@ -1679,7 +1675,7 @@ export class GlobeRenderer {
   private pinSwatchByPinIndex: number[] = [];
   private stopsSignature = "";
   private arcTubeScale = 1;
-  private appliedArcTubeScale = 1;
+  private readonly arcTubeScaleUniform = { value: 1 };
 
   // Airliner
   private readonly airliner: AirlinerGeometries;
@@ -1711,8 +1707,8 @@ export class GlobeRenderer {
   private readonly orientVecB = new THREE.Vector3();
   private readonly orientVecC = new THREE.Vector3();
 
-  private readonly localDetailCanvas: HTMLCanvasElement;
-  private readonly localDetailTexture: THREE.CanvasTexture;
+  private localDetailCanvas: HTMLCanvasElement | null;
+  private localDetailTexture: THREE.CanvasTexture;
   private readonly localDetailBounds = new THREE.Vector4(0, 0, 0, 0);
   private localDetailCenterLat = Number.NaN;
   private localDetailCenterLng = Number.NaN;
@@ -1788,24 +1784,23 @@ export class GlobeRenderer {
     const saveData = navigatorHints?.connection?.saveData === true;
     const lowMemory =
       typeof navigatorHints?.deviceMemory === "number" && navigatorHints.deviceMemory <= 2;
+    // Safari does not expose deviceMemory, so treat phones/tablets as capped too.
+    const mobileDevice = detectDeviceInfo().platform !== null;
     // Exports always load their sharp tier directly; previews stay at 2K when the
-    // user saves data and cap at 4K on very low-memory devices.
+    // user saves data and cap at 4K on mobile or very low-memory devices.
     this.previewSharpMaxEdge =
       this.selfManagedCanvas || saveData
         ? 0
-        : lowMemory
+        : lowMemory || mobileDevice
           ? Math.min(this.maxTextureSize, 4096)
           : this.maxTextureSize;
 
-    this.localDetailCanvas = document.createElement("canvas");
-    this.localDetailCanvas.width = LOCAL_DETAIL_CANVAS_SIZE;
-    this.localDetailCanvas.height = LOCAL_DETAIL_CANVAS_SIZE;
-    this.localDetailTexture = this.trackTexture(new THREE.CanvasTexture(this.localDetailCanvas));
-    this.localDetailTexture.colorSpace = THREE.NoColorSpace;
-    this.localDetailTexture.minFilter = THREE.LinearFilter;
-    this.localDetailTexture.magFilter = THREE.LinearFilter;
-    this.localDetailTexture.generateMipmaps = false;
-    this.localDetailTexture.anisotropy = maxAnisotropy;
+    // Keep the detail texture tiny until a close-up actually needs the vector tile.
+    this.localDetailCanvas = null;
+    const placeholderCanvas = document.createElement("canvas");
+    placeholderCanvas.width = 1;
+    placeholderCanvas.height = 1;
+    this.localDetailTexture = this.createLocalDetailTexture(placeholderCanvas);
 
     // Earth: one shared sphere, day + night materials toggled by theme.
     const earthGeometry = this.trackGeometry(
@@ -2023,30 +2018,55 @@ export class GlobeRenderer {
     this.sunLight = new THREE.DirectionalLight(0xffffff, 2);
     this.scene.add(this.ambientLight, this.sunLight, this.sunLight.target);
 
+    // Arc radius is scaled in the vertex shader so zooming never rewrites tube buffers.
+    const scaleArcTube = <T extends THREE.MeshBasicMaterial>(material: T, radius: number): T => {
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uArcTubeScale = this.arcTubeScaleUniform;
+        shader.uniforms.uArcTubeRadius = { value: radius };
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nuniform float uArcTubeScale;\nuniform float uArcTubeRadius;",
+          )
+          .replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\ntransformed += normal * (uArcTubeRadius * (uArcTubeScale - 1.0));",
+          );
+      };
+      material.customProgramCacheKey = () => "flyby-arc-tube-scale";
+      return material;
+    };
     // Flight arcs: one pre-allocated material set per palette colour.
     this.arcMaterialSets = LEG_ARC_PALETTE.map((swatch) => ({
-      core: this.trackMaterial(
-        new THREE.MeshBasicMaterial({ color: swatch.core, toneMapped: false }),
+      core: scaleArcTube(
+        this.trackMaterial(new THREE.MeshBasicMaterial({ color: swatch.core, toneMapped: false })),
+        ARC_CORE_RADIUS,
       ),
-      glow: this.trackMaterial(
-        new THREE.MeshBasicMaterial({
-          color: swatch.glow,
-          transparent: true,
-          opacity: 0.72,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        }),
+      glow: scaleArcTube(
+        this.trackMaterial(
+          new THREE.MeshBasicMaterial({
+            color: swatch.glow,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            toneMapped: false,
+          }),
+        ),
+        ARC_GLOW_RADIUS,
       ),
-      halo: this.trackMaterial(
-        new THREE.MeshBasicMaterial({
-          color: swatch.halo,
-          transparent: true,
-          opacity: 0.24,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        }),
+      halo: scaleArcTube(
+        this.trackMaterial(
+          new THREE.MeshBasicMaterial({
+            color: swatch.halo,
+            transparent: true,
+            opacity: 0.24,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            toneMapped: false,
+          }),
+        ),
+        ARC_HALO_RADIUS,
       ),
     }));
     this.scene.add(this.legsRoot);
@@ -2249,19 +2269,37 @@ export class GlobeRenderer {
     if (this.disposed) return Promise.resolve();
     const theme = initialTheme ?? this.currentTheme ?? "daylight";
     if (theme !== this.currentTheme) this.applyTheme(theme);
-    const tasks: Promise<unknown>[] = [this.requestEarthTexture(theme)];
+    const tasks: Promise<unknown>[] = [this.waitForEarthTheme(theme)];
     // Exports need the full close-up vector tile before capturing; previews load
     // it lazily once the camera actually approaches a close-up.
     if (this.selfManagedCanvas) tasks.push(loadLocalDetailPolygons());
     return Promise.all(tasks).then(() => {
       if (this.disposed) return;
-      if (this.selfManagedCanvas && (!this.activeEarthTexture || this.activeEarthTheme !== theme)) {
+      const activeTheme = this.requestedEarthTheme;
+      if (!this.activeEarthTexture || this.activeEarthTheme !== activeTheme) {
         throw new Error(
-          "Could not load the Earth imagery for this export. Check your connection and try again.",
+          this.selfManagedCanvas
+            ? "Could not load the Earth imagery for this export. Check your connection and try again."
+            : "Could not load the Earth imagery. Check your connection and try again.",
         );
       }
-      this.releasePreloadedExcept(theme);
+      this.releasePreloadedExcept(activeTheme);
     });
+  }
+
+  private async waitForEarthTheme(initialTheme: ThemeMode): Promise<void> {
+    let theme = initialTheme;
+    for (;;) {
+      await this.requestEarthTexture(theme);
+      if (this.disposed) return;
+      if (this.activeEarthTexture && this.activeEarthTheme === theme) return;
+      if (this.failedEarthTheme === theme) return;
+      const latestTheme = this.requestedEarthTheme;
+      if (latestTheme === theme) return;
+      // The user switched themes while the preview was still loading; follow the
+      // latest theme rather than failing the initial ready promise.
+      theme = latestTheme;
+    }
   }
 
   setTheme(theme: ThemeMode): Promise<void> {
@@ -2400,24 +2438,24 @@ export class GlobeRenderer {
     colorSpace: THREE.ColorSpace,
     source?: { width: number; height: number },
   ): Promise<THREE.Texture | null> {
+    const signal = this.loadAbortController.signal;
     for (let attempt = 1; attempt <= EARTH_TEXTURE_LOAD_ATTEMPTS; attempt += 1) {
-      if (this.disposed) return null;
+      if (this.disposed || signal.aborted) return null;
       try {
-        return await this.loadImageTextureOnce(url, colorSpace, source);
+        return await this.loadImageTextureOnce(url, colorSpace, source, signal);
       } catch (error: unknown) {
-        if (this.disposed) return null;
+        if (this.disposed || signal.aborted) return null;
         if (attempt === EARTH_TEXTURE_LOAD_ATTEMPTS) {
           console.warn(`Flyby: could not load texture ${url}.`, error);
           return null;
         }
-        await this.waitForRetry(EARTH_TEXTURE_RETRY_DELAY_MS * attempt);
+        await this.waitForRetry(EARTH_TEXTURE_RETRY_DELAY_MS * attempt, signal);
       }
     }
     return null;
   }
 
-  private waitForRetry(ms: number): Promise<void> {
-    const signal = this.loadAbortController.signal;
+  private waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
     if (signal.aborted) return Promise.resolve();
     return new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout>;
@@ -2434,15 +2472,22 @@ export class GlobeRenderer {
   private async loadImageTextureOnce(
     url: string,
     colorSpace: THREE.ColorSpace,
-    source?: { width: number; height: number },
+    source: { width: number; height: number } | undefined,
+    signal: AbortSignal,
   ): Promise<THREE.Texture | null> {
-    const response = await fetch(url, { signal: this.loadAbortController.signal });
+    const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (this.disposed || signal.aborted) return null;
     const blob = await response.blob();
+    if (this.disposed || signal.aborted) return null;
     let texture: THREE.Texture | null = null;
     if (typeof createImageBitmap === "function") {
       try {
         const bitmap = await this.decodeImageBitmap(blob, source);
+        if (this.disposed || signal.aborted) {
+          bitmap.close();
+          return null;
+        }
         texture = new THREE.Texture(bitmap);
         texture.addEventListener("dispose", () => bitmap.close());
       } catch {
@@ -2451,10 +2496,11 @@ export class GlobeRenderer {
     }
     if (!texture) {
       const image = await this.loadImageElement(blob);
+      if (this.disposed || signal.aborted) return null;
       const clampedCanvas = this.clampImageToMaxTextureSize(image);
       texture = clampedCanvas ? new THREE.CanvasTexture(clampedCanvas) : new THREE.Texture(image);
     }
-    if (this.disposed) {
+    if (this.disposed || signal.aborted) {
       texture.dispose();
       return null;
     }
@@ -2696,6 +2742,10 @@ export class GlobeRenderer {
 
   private cancelPendingEarthLoad(): void {
     this.earthLoadSeq += 1;
+    if (!this.disposed) {
+      this.loadAbortController.abort();
+      this.loadAbortController = new AbortController();
+    }
     this.pendingEarthPromise = null;
     this.pendingEarthTheme = null;
     this.pendingSharpPromise = null;
@@ -3138,6 +3188,16 @@ export class GlobeRenderer {
     if (highlightFade <= 0.001) this.incomingHighlightMesh.visible = false;
   }
 
+  private createLocalDetailTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+    const texture = this.trackTexture(new THREE.CanvasTexture(canvas));
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.anisotropy = this.maxAnisotropy;
+    return texture;
+  }
+
   private updateLocalDetailTile(
     cameraLat: number,
     cameraLng: number,
@@ -3174,7 +3234,20 @@ export class GlobeRenderer {
     if (this.localDetailReady && latDelta < recenterThreshold && lngDelta < recenterThreshold) {
       return;
     }
-    if (!drawLocalDetailCanvas(this.localDetailCanvas, centerLng, cameraLat)) {
+    let canvas = this.localDetailCanvas;
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.width = LOCAL_DETAIL_CANVAS_SIZE;
+      canvas.height = LOCAL_DETAIL_CANVAS_SIZE;
+      this.localDetailCanvas = canvas;
+      const previous = this.localDetailTexture;
+      const texture = this.createLocalDetailTexture(canvas);
+      this.localDetailTexture = texture;
+      this.dayUniforms.uLocalMap.value = texture;
+      this.nightUniforms.uLocalMap.value = texture;
+      previous.dispose();
+    }
+    if (!drawLocalDetailCanvas(canvas, centerLng, cameraLat)) {
       this.localDetailBounds.set(0, 0, 0, 0);
       this.localDetailReady = false;
       return;
@@ -3251,7 +3324,7 @@ export class GlobeRenderer {
     this.legs = [];
     this.legsRoot.clear();
     this.arcTubeScale = 1;
-    this.appliedArcTubeScale = 1;
+    this.arcTubeScaleUniform.value = 1;
   }
 
   private createScaledTube(
@@ -3266,58 +3339,15 @@ export class GlobeRenderer {
       radialSegments,
       false,
     );
-    const positions = geometry.getAttribute("position");
-    const normals = geometry.getAttribute("normal");
-    if (
-      !(positions instanceof THREE.BufferAttribute) ||
-      !(normals instanceof THREE.BufferAttribute)
-    ) {
-      throw new Error("Flyby: tube geometry is missing position or normal attributes.");
-    }
-    const positionArray = positions.array;
-    const normalArray = normals.array;
-    // TubeGeometry vertices are center + normal * radius with unit radial normals,
-    // so the centerline survives any later radius scaling.
-    const centers = new Float32Array(positionArray.length);
-    for (let i = 0; i < centers.length; i += 3) {
-      centers[i] = positionArray[i]! - normalArray[i]! * radius;
-      centers[i + 1] = positionArray[i + 1]! - normalArray[i + 1]! * radius;
-      centers[i + 2] = positionArray[i + 2]! - normalArray[i + 2]! * radius;
-    }
-    // Keep full-radius bounds so frustum culling stays valid after shrinking.
+    // Keep full-radius bounds so frustum culling stays valid after shader shrinking.
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
-    return {
-      geometry,
-      baseRadius: radius,
-      positions,
-      normals,
-      centers,
-    };
+    return { geometry };
   }
 
   private applyArcTubeScale(scale: number): void {
     this.arcTubeScale = scale;
-    const delta = Math.abs(scale - this.appliedArcTubeScale);
-    if (delta === 0) return;
-    if (delta < ARC_TUBE_SCALE_EPSILON && scale > ARC_TUBE_SCALE_MIN && scale < 1) {
-      return;
-    }
-    this.appliedArcTubeScale = scale;
-    for (const leg of this.legs) {
-      for (const tube of leg.tubes) {
-        const positions = tube.positions.array;
-        const normals = tube.normals.array;
-        const centers = tube.centers;
-        const scaledRadius = tube.baseRadius * scale;
-        for (let i = 0; i < centers.length; i += 3) {
-          positions[i] = centers[i]! + normals[i]! * scaledRadius;
-          positions[i + 1] = centers[i + 1]! + normals[i + 1]! * scaledRadius;
-          positions[i + 2] = centers[i + 2]! + normals[i + 2]! * scaledRadius;
-        }
-        tube.positions.needsUpdate = true;
-      }
-    }
+    this.arcTubeScaleUniform.value = scale;
   }
 
   private rebuildStops(stops: TripStop[]): void {

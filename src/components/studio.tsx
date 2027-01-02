@@ -29,6 +29,7 @@ export interface StudioModel {
   activeStopIndex: number;
   exporting: boolean;
   exportPercent: number;
+  previewEnabled: boolean;
   onExport: () => void;
   onCancelExport: () => void;
   previewControlRef: RefObject<PreviewControl | null>;
@@ -102,6 +103,7 @@ const FALLBACK_SIZE: PreviewSize = { width: 360, height: 640 };
 export interface PreviewControl {
   release: () => void;
   restore: () => void;
+  retry: () => void;
 }
 
 interface PreviewSurfaceProps {
@@ -115,6 +117,7 @@ interface PreviewSurfaceProps {
   exportPercent: number;
   controlRef: RefObject<PreviewControl | null>;
   onScrubberFrame: (timeSec: number, duration: number) => void;
+  previewEnabled?: boolean;
   className?: string;
   children?: ReactNode;
 }
@@ -130,6 +133,7 @@ function PreviewSurfaceComponent({
   exportPercent,
   controlRef,
   onScrubberFrame,
+  previewEnabled = true,
   className,
   children,
 }: PreviewSurfaceProps) {
@@ -142,6 +146,9 @@ function PreviewSurfaceComponent({
   const [ready, setReady] = useState(false);
   const [sharpening, setSharpening] = useState(false);
   const [released, setReleased] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   const stops = timeline.stops;
   const total = timeline.totalDurationSec;
@@ -191,6 +198,15 @@ function PreviewSurfaceComponent({
   const handleGlobeHostRef = useCallback(
     (host: HTMLDivElement | null) => {
       if (!host) return;
+      if (!previewEnabled) {
+        const previous = globeRef.current;
+        globeRef.current = null;
+        if (previous) {
+          previous.dispose();
+          previous.canvas.remove();
+        }
+        return;
+      }
       let cancelled = false;
       let mountSeq = 0;
       let renderer: GlobeRenderer | null = null;
@@ -208,6 +224,7 @@ function PreviewSurfaceComponent({
         if (notify) {
           setReady(false);
           setSharpening(false);
+          setLoadError(false);
         }
       };
 
@@ -236,16 +253,19 @@ function PreviewSurfaceComponent({
           return;
         }
         renderer = next;
+        globeRef.current = next;
 
         next
-          .whenReady()
+          .whenReady(themeRef.current)
           .then(() => {
             if (cancelled || seq !== mountSeq || renderer !== next) return;
-            globeRef.current = next;
+            setLoadError(false);
             setReady(true);
           })
           .catch((error: unknown) => {
+            if (cancelled || seq !== mountSeq || renderer !== next) return;
             console.error("Flyby: globe renderer failed to initialise.", error);
+            setLoadError(true);
           });
       };
 
@@ -260,6 +280,14 @@ function PreviewSurfaceComponent({
           setReleased(false);
           mount();
         },
+        retry: () => {
+          if (cancelled) return;
+          teardown(false);
+          setReady(false);
+          setSharpening(false);
+          setLoadError(false);
+          mount();
+        },
       };
       controlRef.current = control;
       mount();
@@ -270,7 +298,7 @@ function PreviewSurfaceComponent({
         teardown(false);
       };
     },
-    [controlRef],
+    [controlRef, previewEnabled],
   );
 
   const handleHudCanvasRef = useCallback(
@@ -329,14 +357,29 @@ function PreviewSurfaceComponent({
             aria-hidden
             className="absolute size-[72%] rounded-full shadow-[inset_-18px_-12px_38px_rgba(0,0,0,0.62),0_0_44px_rgba(90,142,200,0.28)]"
           />
-          <span className="relative inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
-            <LoaderCircle
-              className="size-3.5 animate-spin text-coral"
-              strokeWidth={2.4}
-              aria-hidden
-            />
-            Loading Earth…
-          </span>
+          {loadError ? (
+            <div className="relative flex flex-col items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
+                Couldn’t load Earth
+              </span>
+              <button
+                type="button"
+                onClick={() => controlRef.current?.retry()}
+                className="rounded-full border-2 border-ink bg-coral px-3.5 py-1.5 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-white shadow-stamp-xs transition-colors hover:bg-coral-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <span className="relative inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
+              <LoaderCircle
+                className="size-3.5 animate-spin text-coral"
+                strokeWidth={2.4}
+                aria-hidden
+              />
+              Loading Earth…
+            </span>
+          )}
         </div>
       )}
       {ready && sharpening && !exporting && !released && (

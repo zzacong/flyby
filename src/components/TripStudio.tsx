@@ -1385,6 +1385,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                   exportPercent={model.exportPercent}
                   controlRef={model.previewControlRef}
                   onScrubberFrame={scrubber.onScrubberFrame}
+                  previewEnabled={model.previewEnabled}
                   className="w-[min(68vw,300px)] rounded-[21px] xl:h-[min(calc(100dvh-380px),545px)] xl:w-auto"
                 >
                   {stopCount === 0 && <EmptyPreview onLoadSample={editor.handleLoadSample} />}

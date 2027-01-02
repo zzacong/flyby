@@ -959,10 +959,17 @@ interface OutroTitleToken {
   kind: "word" | "cjk" | "space";
 }
 
+let graphemeSegmenter: Intl.Segmenter | null | undefined;
+
 function splitGraphemes(text: string): string[] {
-  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
-    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-    return Array.from(segmenter.segment(text), (part) => part.segment);
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl !== "undefined" && "Segmenter" in Intl
+        ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+        : null;
+  }
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
   }
   return Array.from(text);
 }
@@ -1117,6 +1124,13 @@ function layoutOutroTitle(
   return { lines: layout.lines, fontSize: layout.fontSize, lineHeight: layout.lineHeight };
 }
 
+interface OutroTitleLayoutCacheEntry {
+  key: string;
+  layout: OutroTitleLayout;
+}
+
+const outroTitleLayoutCaches = new WeakMap<CanvasRenderingContext2D, OutroTitleLayoutCacheEntry>();
+
 function drawOutroHeader(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1130,16 +1144,25 @@ function drawOutroHeader(
   const titleReveal = progressReveal(progress, 0.06, 0.32);
   const flagsReveal = progressReveal(progress, 0.14, 0.4);
   const titleCenterY = height * 0.145;
+  const maxBottom = height * 0.82 - 36 * s;
   const hasFlags = model.flags.length > 0 || model.overflowFlags > 0;
-  const titleLayout = layoutOutroTitle(
-    ctx,
-    model.title,
-    s,
-    maxWidth,
-    titleCenterY,
-    height * 0.82 - 36 * s,
-    hasFlags,
-  );
+  const cacheKey = `${model.title}\u0000${s}\u0000${maxWidth}\u0000${titleCenterY}\u0000${maxBottom}\u0000${hasFlags ? 1 : 0}`;
+  const cached = outroTitleLayoutCaches.get(ctx);
+  let titleLayout: OutroTitleLayout;
+  if (cached?.key === cacheKey) {
+    titleLayout = cached.layout;
+  } else {
+    titleLayout = layoutOutroTitle(
+      ctx,
+      model.title,
+      s,
+      maxWidth,
+      titleCenterY,
+      maxBottom,
+      hasFlags,
+    );
+    outroTitleLayoutCaches.set(ctx, { key: cacheKey, layout: titleLayout });
+  }
   const { lines, fontSize: titleSize, lineHeight: titleLineHeight } = titleLayout;
   const isSingleLine = lines.length === 1;
   const titleBlockTop = titleCenterY - 15 * s;

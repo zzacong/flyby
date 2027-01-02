@@ -56,6 +56,7 @@ export class PreviewController {
   private renderErrorLogged = false;
   private suspended = false;
   private drawScheduled = false;
+  private lastTheme: ThemeMode | null = null;
 
   private playbackPlaying = false;
   private playbackTotal = 0;
@@ -78,6 +79,12 @@ export class PreviewController {
   update(view: PreviewView, playback: PreviewPlayback): void {
     const previousView = this.view;
     this.view = view;
+
+    const globe = this.globeRef.current;
+    if (globe && view.theme !== this.lastTheme) {
+      this.lastTheme = view.theme;
+      void globe.setTheme(view.theme);
+    }
 
     const nextScrubberFrame = playback.onScrubberFrame ?? null;
     const playbackChanged =

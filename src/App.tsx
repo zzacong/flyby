@@ -84,6 +84,7 @@ export default function App() {
 
   const [timeSec, setTimeSec] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [previewEnabled, setPreviewEnabled] = useState(false);
   const [exportPercent, setExportPercent] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [device, setDevice] = useState<DeviceInfo>({ platform: null, inAppBrowser: null });
@@ -174,6 +175,7 @@ export default function App() {
           }
         }
         if (cancelled) return;
+        setPreviewEnabled(true);
         revealBootContent();
       })();
 
@@ -376,6 +378,7 @@ export default function App() {
     activeStopIndex,
     exporting: exportPercent !== null,
     exportPercent: exportPercent ?? 0,
+    previewEnabled,
     onExport: handleExportClick,
     onCancelExport: handleCancelExport,
     previewControlRef,
