@@ -284,6 +284,9 @@ const OVERVIEW_LEG_SAMPLE_WEIGHT = 1;
 const OVERVIEW_FRONT_EDGE = 0.12;
 const OVERVIEW_FULL_VISIBILITY = 0.65;
 const OVERVIEW_POLAR_PENALTY = 0.02;
+// Compact regional trips center on their spherical centroid; only trips spread
+// over most of the globe fall back to maximizing visible sample weight.
+const OVERVIEW_CENTROID_MIN_MAGNITUDE = 0.8;
 
 function computeOverviewCenter(stops: readonly TripStop[]): LatLng {
   if (stops.length === 0) return { lat: 20, lng: 0 };
@@ -312,6 +315,21 @@ function computeOverviewCenter(stops: readonly TripStop[]): LatLng {
     candidates.push(latLngToVec3(midpoint.lat, midpoint.lng, 1));
   }
 
+  let meanX = 0;
+  let meanY = 0;
+  let meanZ = 0;
+  let totalWeight = 0;
+  for (const sample of samples) {
+    meanX += sample.x * sample.weight;
+    meanY += sample.y * sample.weight;
+    meanZ += sample.z * sample.weight;
+    totalWeight += sample.weight;
+  }
+  const meanLength = Math.hypot(meanX, meanY, meanZ);
+  if (totalWeight > 0 && meanLength / totalWeight >= OVERVIEW_CENTROID_MIN_MAGNITUDE) {
+    return vec3ToLatLng(meanX, meanY, meanZ);
+  }
+
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < OVERVIEW_FIBONACCI_CANDIDATES; i++) {
     const y = 1 - (2 * i + 1) / OVERVIEW_FIBONACCI_CANDIDATES;
@@ -324,15 +342,21 @@ function computeOverviewCenter(stops: readonly TripStop[]): LatLng {
   let bestScore = -Infinity;
   for (const candidate of candidates) {
     const [cx, cy, cz] = candidate;
-    let score = 0;
+    let visibleScore = 0;
+    let centerScore = 0;
     for (const sample of samples) {
       const dot = cx * sample.x + cy * sample.y + cz * sample.z;
+      centerScore += sample.weight * dot;
       if (dot > OVERVIEW_FRONT_EDGE) {
-        score += sample.weight * smoothstep(OVERVIEW_FRONT_EDGE, OVERVIEW_FULL_VISIBILITY, dot);
+        visibleScore +=
+          sample.weight * smoothstep(OVERVIEW_FRONT_EDGE, OVERVIEW_FULL_VISIBILITY, dot);
       }
     }
     const lat = Math.asin(clamp(cy, -1, 1)) * RAD2DEG;
-    score -= OVERVIEW_POLAR_PENALTY * (lat / 90) ** 2;
+    const score =
+      visibleScore +
+      (totalWeight > 0 ? (centerScore / totalWeight) * 0.25 : 0) -
+      OVERVIEW_POLAR_PENALTY * (lat / 90) ** 2;
     if (score > bestScore) {
       bestScore = score;
       best = candidate;
