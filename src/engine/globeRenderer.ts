@@ -371,8 +371,8 @@ function getLocalDetailPolygons(): DetailPolygon[] | null {
 }
 
 // The 50m countries are already in the main bundle for highlights and land
-// masks, so close-ups can render crisp vector coastlines immediately while the
-// detailed 10m tile downloads in the background.
+// masks, so preview close-ups can render crisp vector coastlines immediately
+// while the detailed 10m tile downloads in the background; exports await it.
 function getFallbackDetailPolygons(): DetailPolygon[] {
   if (!fallbackDetailPolygons) {
     fallbackDetailPolygons = toDetailPolygons({
@@ -2251,7 +2251,11 @@ export class GlobeRenderer {
     if (this.disposed) return Promise.resolve();
     const theme = initialTheme ?? this.currentTheme ?? "daylight";
     if (theme !== this.currentTheme) this.applyTheme(theme);
-    return this.requestEarthTexture(theme).then(() => {
+    const tasks: Promise<unknown>[] = [this.requestEarthTexture(theme)];
+    // Exports need the full close-up vector tile before capturing; previews load
+    // it lazily once the camera actually approaches a close-up.
+    if (this.selfManagedCanvas) tasks.push(loadLocalDetailPolygons());
+    return Promise.all(tasks).then(() => {
       this.releasePreloadedExcept(theme);
     });
   }
