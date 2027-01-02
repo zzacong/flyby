@@ -322,7 +322,7 @@ function AgentsPage() {
         </section>
       </main>
 
-      <SiteFooter showAgentPrompt={false} />
+      <SiteFooter />
     </div>
   );
 }

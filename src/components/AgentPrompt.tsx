@@ -131,7 +131,7 @@ function AgentPromptDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function AgentPromptButton() {
+export function AgentPromptButton({ label = "Agent prompt" }: { label?: string }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -140,10 +140,10 @@ export function AgentPromptButton() {
         type="button"
         onClick={() => setOpen(true)}
         title="Copy a prompt for ChatGPT, Claude, or another AI agent"
-        className="inline-flex h-8.5 items-center gap-2 rounded-full border-2 border-ink bg-white pr-3.5 pl-3 text-[12px] leading-none font-extrabold text-ink shadow-stamp-xs transition-all hover:-translate-y-px hover:bg-sun focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-0 active:shadow-none"
+        className="inline-flex h-8.5 shrink-0 items-center gap-2 rounded-full border-2 border-ink bg-white pr-3.5 pl-3 text-[12px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-xs transition-all hover:-translate-y-px hover:bg-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-0 active:shadow-none"
       >
         <Sparkles className="size-3.5 shrink-0" strokeWidth={2.3} aria-hidden />
-        Agent prompt
+        {label}
       </button>
       {open && <AgentPromptDialog onClose={() => setOpen(false)} />}
     </>

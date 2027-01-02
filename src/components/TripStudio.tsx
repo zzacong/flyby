@@ -17,6 +17,7 @@ import {
   Route,
   Scan,
   Share2,
+  Sparkles,
   Sun,
   Trash2,
   X,
@@ -41,6 +42,7 @@ import {
   type TripStop,
 } from "@/types";
 
+import { AgentPromptButton } from "./AgentPrompt";
 import { DestinationResultsPortal, useDestinationSearch } from "./DestinationSearch";
 import { MonthPicker } from "./MonthPicker";
 import { SiteFooter } from "./SiteFooter";
@@ -683,7 +685,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col pb-8">
+      <main className="relative z-10 flex flex-1 flex-col pb-4 xl:pb-1">
         <svg
           aria-hidden
           viewBox="0 0 1440 900"
@@ -1182,6 +1184,26 @@ export function TripStudio({ model }: { model: StudioModel }) {
               </div>
             </div>
           </div>
+
+          <section
+            aria-label="Build a trip with an AI agent"
+            className="relative z-20 order-0 mt-4 px-5 sm:px-8 xl:order-none xl:col-span-2 xl:mt-2 xl:self-start xl:px-0 xl:pt-0"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[18px] border-2 border-ink bg-sun px-3.5 py-2 shadow-stamp-sm sm:px-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid size-7 shrink-0 -rotate-6 place-items-center rounded-full border-2 border-ink bg-cream shadow-stamp-xs">
+                  <Sparkles className="size-3.5" strokeWidth={2.3} aria-hidden />
+                </span>
+                <p className="text-[12.5px] leading-tight font-extrabold tracking-[-0.015em] text-ink sm:text-[13.5px]">
+                  Tired of adding stops one by one?{" "}
+                  <span className="font-semibold text-ink/75">
+                    Ask ChatGPT or Claude to build your route.
+                  </span>
+                </p>
+              </div>
+              <AgentPromptButton label="Copy the prompt" />
+            </div>
+          </section>
         </div>
       </main>
 

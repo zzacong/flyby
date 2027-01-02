@@ -1,5 +1,3 @@
-import { AgentPromptButton } from "./AgentPrompt";
-
 const REPO_URL = "https://github.com/zzacong/flyby";
 
 function GitHubMark({ className }: { className?: string }) {
@@ -10,7 +8,7 @@ function GitHubMark({ className }: { className?: string }) {
   );
 }
 
-export function SiteFooter({ showAgentPrompt = true }: { showAgentPrompt?: boolean }) {
+export function SiteFooter() {
   return (
     <footer className="relative z-20 mt-auto border-t-[3px] border-ink bg-cream">
       <div aria-hidden className="airmail-band h-2.5 border-b-2 border-ink" />
@@ -36,7 +34,6 @@ export function SiteFooter({ showAgentPrompt = true }: { showAgentPrompt?: boole
           <span className="hidden font-dm-mono text-[9.5px] leading-none text-ink/45 uppercase sm:inline">
             MIT licensed
           </span>
-          {showAgentPrompt && <AgentPromptButton />}
           <a
             href={REPO_URL}
             target="_blank"
