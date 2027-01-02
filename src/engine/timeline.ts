@@ -24,7 +24,7 @@ const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
 const INITIAL_STOP_BASE_SEC = 1.0;
-const ARRIVAL_STOP_BASE_SEC = 0.95;
+const ARRIVAL_STOP_BASE_SEC = 0.7;
 const SINGLE_STOP_BASE_SEC = 2.5;
 const OUTRO_BASE_SEC = 2.4;
 
@@ -50,8 +50,6 @@ const CLOSE_LEG_BLEND_END_KM = 1200;
 const CLOSE_LEG_FIT_FRACTION = 0.65;
 const CLOSE_LEG_VISIBLE_WIDTH_KM_PER_RADIUS =
   2 * Math.tan(37 * DEG2RAD) * (9 / 16) * EARTH_RADIUS_KM;
-// Close legs reach peak zoom within this fraction of the leg from either end.
-const CLOSE_LEG_ZOOM_RAMP = 0.22;
 
 const STOP_BREATHE_DEPTH = 0.045;
 
@@ -630,20 +628,14 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     const cameraTravel = easeInOutCubic(u);
     const planePoint = slerpLatLng(from, to, travel);
     const cameraPoint = slerpLatLng(from, to, cameraTravel);
-    let cameraDistance: number;
-    if (activeSegment.peakCameraDistance < STOP_CAMERA_DISTANCE) {
-      const peak = activeSegment.peakCameraDistance;
-      const startDistance = stopRestCameraDistance(timeline, activeSegment.fromStopIndex);
-      const endDistance = stopRestCameraDistance(timeline, activeSegment.toStopIndex);
-      const zoomIn = smoothstep(0, CLOSE_LEG_ZOOM_RAMP, u);
-      const zoomOut = smoothstep(0, CLOSE_LEG_ZOOM_RAMP, 1 - u);
-      cameraDistance =
-        peak + (startDistance - peak) * (1 - zoomIn) + (endDistance - peak) * (1 - zoomOut);
-    } else {
-      const zoomBump = Math.sin(Math.PI * u) ** 2;
-      cameraDistance =
-        STOP_CAMERA_DISTANCE + (activeSegment.peakCameraDistance - STOP_CAMERA_DISTANCE) * zoomBump;
-    }
+    // Ease across the whole leg so close-up zooms never snap in or out near
+    // the endpoints; held short hops naturally share the same distance.
+    const peakDistance = activeSegment.peakCameraDistance;
+    const startDistance = stopRestCameraDistance(timeline, activeSegment.fromStopIndex);
+    const endDistance = stopRestCameraDistance(timeline, activeSegment.toStopIndex);
+    const zoomEase = Math.sin(Math.PI * u) ** 2;
+    const restDistance = u < 0.5 ? startDistance : endDistance;
+    const cameraDistance = restDistance + (peakDistance - restDistance) * zoomEase;
     const altitude = peakAltitudeForLeg(activeSegment.distanceKm) * Math.sin(Math.PI * travel);
 
     const alreadyVisited = collectVisited(stops, activeSegment.fromStopIndex);
