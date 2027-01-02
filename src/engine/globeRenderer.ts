@@ -73,16 +73,56 @@ const HIGHLIGHT_PREVIEW_MAX_WIDTH = 600;
 const HIGHLIGHT_LINE_WIDTH = 2.2;
 const HIGHLIGHT_GLOW_WIDTH_MULTIPLIER = 2.6;
 
-const TEXTURE_URLS = {
-  day: "/textures/earth-day.webp",
-  night: "/textures/earth-night.webp",
-  topology: "/textures/earth-topology.png",
-} as const;
+export type EarthTextureQuality = "loading" | "low" | "sharp";
 
-const EARTH_TEXTURE_URLS: Record<ThemeMode, string> = {
-  daylight: TEXTURE_URLS.day,
-  night: TEXTURE_URLS.night,
+export interface EarthTextureStatus {
+  quality: EarthTextureQuality;
+  pendingSharp: boolean;
+}
+
+interface EarthTextureSource {
+  url: string;
+  width: number;
+  height: number;
+}
+
+interface EarthThemeTextureSet {
+  low: EarthTextureSource;
+  previewSharp: readonly EarthTextureSource[];
+  exportSharp: readonly EarthTextureSource[];
+}
+
+// Preview starts from the 2K map and upgrades to the sharpest tier the GPU can hold.
+// Exports request a sharper tier that matches the output size instead of starting low.
+const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = {
+  daylight: {
+    low: { url: "/textures/earth-day-2k.webp", width: 2048, height: 1024 },
+    previewSharp: [
+      { url: "/textures/earth-day-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
+    ],
+    exportSharp: [
+      { url: "/textures/earth-day-16k.webp", width: 16000, height: 8000 },
+      { url: "/textures/earth-day-12k.webp", width: 12288, height: 6144 },
+      { url: "/textures/earth-day-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
+    ],
+  },
+  night: {
+    low: { url: "/textures/earth-night-2k.webp", width: 2048, height: 1024 },
+    previewSharp: [
+      { url: "/textures/earth-night-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-night-4k.webp", width: 4096, height: 2048 },
+    ],
+    exportSharp: [
+      { url: "/textures/earth-night-13k.webp", width: 13500, height: 6750 },
+      { url: "/textures/earth-night-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-night-4k.webp", width: 4096, height: 2048 },
+    ],
+  },
 };
+
+const EXPORT_HIGH_RES_WIDTH = 1200;
 
 // ── Small math helpers ──────────────────────────────────────────────────────
 
@@ -1547,11 +1587,13 @@ export class GlobeRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly imageLoader = new THREE.ImageLoader();
   private whenReadyPromise: Promise<void> | null = null;
   private readonly maxTextureSize: number;
   private readonly maxAnisotropy: number;
   private readonly selfManagedCanvas: boolean;
+  private readonly exportWidth: number;
+  private readonly previewSharpMaxEdge: number;
+  private readonly onEarthStatus?: (status: EarthTextureStatus) => void;
 
   private cssWidth: number;
   private cssHeight: number;
@@ -1574,10 +1616,11 @@ export class GlobeRenderer {
   private earthLoadSeq = 0;
   private pendingEarthPromise: Promise<void> | null = null;
   private pendingEarthTheme: ThemeMode | null = null;
+  private pendingSharpPromise: Promise<void> | null = null;
+  private pendingSharpTheme: ThemeMode | null = null;
+  private activeEarthQuality: "low" | "sharp" | null = null;
   private failedEarthTheme: ThemeMode | null = null;
   private readonly preloadedEarthTextures = new Map<ThemeMode, THREE.Texture>();
-  private topologyTexture: THREE.Texture | null = null;
-  private topologyPromise: Promise<void> | null = null;
   private hasRendered = false;
   private explicitAssetsRequested = false;
 
@@ -1658,12 +1701,19 @@ export class GlobeRenderer {
   private localDetailCenterLat = Number.NaN;
   private localDetailCenterLng = Number.NaN;
   private localDetailReady = false;
+  private localDetailRequested = false;
+  private lastCameraLat = Number.NaN;
+  private lastCameraLng = Number.NaN;
+  private lastCameraDistance = 2.5;
+  private lastLocalAmount = 0;
 
   constructor(options: {
     canvas?: HTMLCanvasElement;
     width: number;
     height: number;
     pixelRatio?: number;
+    exportWidth?: number;
+    onEarthStatus?: (status: EarthTextureStatus) => void;
   }) {
     const width = Math.max(1, Math.round(Number.isFinite(options.width) ? options.width : 1));
     const height = Math.max(1, Math.round(Number.isFinite(options.height) ? options.height : 1));
@@ -1678,6 +1728,8 @@ export class GlobeRenderer {
         : fallbackRatio;
     this.pixelRatio = clamp(ratio, 0.25, 4);
     this.selfManagedCanvas = options.canvas === undefined;
+    this.exportWidth = Math.max(1, Math.round(options.exportWidth ?? 1080));
+    this.onEarthStatus = options.onEarthStatus;
 
     this.canvas = options.canvas ?? document.createElement("canvas");
     this.renderer = new THREE.WebGLRenderer({
@@ -1711,6 +1763,25 @@ export class GlobeRenderer {
       Number.isFinite(capabilityMaxTextureSize) && capabilityMaxTextureSize > 0
         ? Math.floor(capabilityMaxTextureSize)
         : 4096;
+
+    const navigatorHints =
+      typeof navigator === "undefined"
+        ? undefined
+        : (navigator as Navigator & {
+            connection?: { saveData?: boolean };
+            deviceMemory?: number;
+          });
+    const saveData = navigatorHints?.connection?.saveData === true;
+    const lowMemory =
+      typeof navigatorHints?.deviceMemory === "number" && navigatorHints.deviceMemory <= 2;
+    // Exports always load their sharp tier directly; previews stay at 2K when the
+    // user saves data and cap at 4K on very low-memory devices.
+    this.previewSharpMaxEdge =
+      this.selfManagedCanvas || saveData
+        ? 0
+        : lowMemory
+          ? Math.min(this.maxTextureSize, 4096)
+          : this.maxTextureSize;
 
     this.localDetailCanvas = document.createElement("canvas");
     this.localDetailCanvas.width = LOCAL_DETAIL_CANVAS_SIZE;
@@ -2130,17 +2201,17 @@ export class GlobeRenderer {
             if (
               this.activeEarthTheme === otherTheme ||
               this.preloadedEarthTextures.has(otherTheme) ||
-              this.pendingEarthTheme === otherTheme
+              this.pendingEarthTheme === otherTheme ||
+              this.pendingSharpTheme === otherTheme
             ) {
               return;
             }
             // Offline exporters construct a self-managed renderer and only reveal
             // the requested theme on their first frame. Preload the other theme's
             // source without binding/uploading it so that frame is never untextured.
-            const texture = await this.loadImageTexture(
-              EARTH_TEXTURE_URLS[otherTheme],
-              THREE.SRGBColorSpace,
-            );
+            const source = this.earthSharpSource(otherTheme);
+            if (!source) return;
+            const texture = await this.loadImageTexture(source.url, THREE.SRGBColorSpace, source);
             if (!texture) return;
             if (
               this.disposed ||
@@ -2162,11 +2233,7 @@ export class GlobeRenderer {
     if (this.disposed) return Promise.resolve();
     const theme = initialTheme ?? this.currentTheme ?? "daylight";
     if (theme !== this.currentTheme) this.applyTheme(theme);
-    return Promise.all([
-      this.ensureTopologyTexture(),
-      this.requestEarthTexture(theme),
-      loadLocalDetailPolygons(),
-    ]).then(() => {
+    return this.requestEarthTexture(theme).then(() => {
       this.releasePreloadedExcept(theme);
     });
   }
@@ -2253,10 +2320,11 @@ export class GlobeRenderer {
     this.earthLoadSeq += 1;
     this.pendingEarthPromise = null;
     this.pendingEarthTheme = null;
+    this.pendingSharpPromise = null;
+    this.pendingSharpTheme = null;
+    this.activeEarthQuality = null;
     this.failedEarthTheme = null;
     this.whenReadyPromise = null;
-    this.topologyTexture = null;
-    this.topologyPromise = null;
 
     if (this.activeEarthTexture) {
       this.dayUniforms.uDayMap.value = null;
@@ -2289,54 +2357,102 @@ export class GlobeRenderer {
   // ── Setup helpers ─────────────────────────────────────────────────────────
 
   private loadInitialAssets(): Promise<void> {
-    return Promise.all([
-      this.ensureTopologyTexture(),
-      this.requestEarthTexture(this.currentTheme ?? "daylight"),
-      loadLocalDetailPolygons(),
-    ]).then(() => undefined);
+    const tasks: Promise<unknown>[] = [this.requestEarthTexture(this.currentTheme ?? "daylight")];
+    // Exports need the full close-up vector tile before capturing; previews load
+    // it lazily once the camera actually approaches a close-up.
+    if (this.selfManagedCanvas) tasks.push(loadLocalDetailPolygons());
+    return Promise.all(tasks).then(() => undefined);
   }
 
-  private ensureTopologyTexture(): Promise<void> {
-    if (this.topologyTexture) return Promise.resolve();
-    if (!this.topologyPromise) {
-      this.topologyPromise = this.loadImageTexture(TEXTURE_URLS.topology, THREE.NoColorSpace).then(
-        (texture) => {
-          if (!texture) return;
-          if (this.disposed) {
-            texture.dispose();
-            return;
-          }
-          this.topologyTexture = this.trackTexture(texture);
-        },
-      );
-    }
-    return this.topologyPromise;
-  }
-
-  private loadImageTexture(
+  private async loadImageTexture(
     url: string,
     colorSpace: THREE.ColorSpace,
+    source?: { width: number; height: number },
   ): Promise<THREE.Texture | null> {
-    return this.imageLoader
-      .loadAsync(url)
-      .then((image) => {
-        if (this.disposed) return null;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      let texture: THREE.Texture;
+      if (typeof createImageBitmap === "function") {
+        const bitmap = await this.decodeImageBitmap(blob, source);
+        texture = new THREE.Texture(bitmap);
+        texture.addEventListener("dispose", () => bitmap.close());
+      } else {
+        const image = await this.loadImageElement(blob);
         const clampedCanvas = this.clampImageToMaxTextureSize(image);
-        const texture = clampedCanvas
-          ? new THREE.CanvasTexture(clampedCanvas)
-          : new THREE.Texture(image);
-        texture.colorSpace = colorSpace;
-        texture.minFilter = THREE.LinearMipmapLinearFilter;
-        texture.magFilter = THREE.LinearFilter;
-        texture.generateMipmaps = true;
-        texture.anisotropy = this.maxAnisotropy;
-        texture.needsUpdate = true;
-        return texture;
-      })
-      .catch((error: unknown) => {
-        console.warn(`Flyby: could not load texture ${url}.`, error);
+        texture = clampedCanvas ? new THREE.CanvasTexture(clampedCanvas) : new THREE.Texture(image);
+      }
+      if (this.disposed) {
+        texture.dispose();
         return null;
-      });
+      }
+      texture.colorSpace = colorSpace;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.generateMipmaps = true;
+      texture.anisotropy = this.maxAnisotropy;
+      texture.needsUpdate = true;
+      return texture;
+    } catch (error: unknown) {
+      console.warn(`Flyby: could not load texture ${url}.`, error);
+      return null;
+    }
+  }
+
+  private async decodeImageBitmap(
+    blob: Blob,
+    source?: { width: number; height: number },
+  ): Promise<ImageBitmap> {
+    if (source && (source.width > this.maxTextureSize || source.height > this.maxTextureSize)) {
+      const scale = Math.min(
+        this.maxTextureSize / source.width,
+        this.maxTextureSize / source.height,
+      );
+      try {
+        return await createImageBitmap(blob, {
+          resizeWidth: Math.max(1, Math.floor(source.width * scale)),
+          resizeHeight: Math.max(1, Math.floor(source.height * scale)),
+          resizeQuality: "high",
+        });
+      } catch {
+        // Older engines reject resize options; decode fully and clamp via canvas below.
+      }
+    }
+    const bitmap = await createImageBitmap(blob);
+    if (bitmap.width <= this.maxTextureSize && bitmap.height <= this.maxTextureSize) {
+      return bitmap;
+    }
+    const scale = Math.min(this.maxTextureSize / bitmap.width, this.maxTextureSize / bitmap.height);
+    const width = Math.max(1, Math.floor(bitmap.width * scale));
+    const height = Math.max(1, Math.floor(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return bitmap;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    return createImageBitmap(canvas);
+  }
+
+  private loadImageElement(blob: Blob): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(image);
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Image decode failed"));
+      };
+      image.src = url;
+    });
   }
 
   private clampImageToMaxTextureSize(image: HTMLImageElement): HTMLCanvasElement | null {
@@ -2360,6 +2476,28 @@ export class GlobeRenderer {
     return canvas;
   }
 
+  private earthSharpSource(theme: ThemeMode): EarthTextureSource | null {
+    const set = EARTH_THEME_TEXTURES[theme];
+    if (this.selfManagedCanvas) {
+      const candidates = set.exportSharp.filter(
+        (source) =>
+          this.exportWidth >= EXPORT_HIGH_RES_WIDTH ||
+          theme !== "daylight" ||
+          source.width <= 12288,
+      );
+      return (
+        candidates.find((source) => Math.max(source.width, source.height) <= this.maxTextureSize) ??
+        null
+      );
+    }
+    if (this.previewSharpMaxEdge <= 0) return null;
+    return (
+      set.previewSharp.find(
+        (source) => Math.max(source.width, source.height) <= this.previewSharpMaxEdge,
+      ) ?? null
+    );
+  }
+
   private requestEarthTexture(theme: ThemeMode): Promise<void> {
     this.requestedEarthTheme = theme;
     if (this.failedEarthTheme === theme) return Promise.resolve();
@@ -2375,12 +2513,24 @@ export class GlobeRenderer {
         preloaded.dispose();
         return Promise.resolve();
       }
-      this.activateEarthTexture(theme, preloaded);
+      this.activateEarthTexture(theme, preloaded, "sharp");
+      this.notifyEarthStatus(theme);
       return Promise.resolve();
     }
 
+    const sharpSource = this.earthSharpSource(theme);
+
     if (this.activeEarthTexture && this.activeEarthTheme === theme) {
+      if (this.selfManagedCanvas || !sharpSource || this.activeEarthQuality === "sharp") {
+        this.syncEarthMeshVisibility();
+        return Promise.resolve();
+      }
+      if (this.pendingSharpPromise && this.pendingSharpTheme === theme) {
+        this.syncEarthMeshVisibility();
+        return Promise.resolve();
+      }
       this.cancelPendingEarthLoad();
+      this.startSharpUpgrade(theme, sharpSource);
       this.syncEarthMeshVisibility();
       return Promise.resolve();
     }
@@ -2389,13 +2539,27 @@ export class GlobeRenderer {
       return this.pendingEarthPromise;
     }
 
-    const seq = this.earthLoadSeq + 1;
-    this.earthLoadSeq = seq;
-    const promise = this.loadImageTexture(EARTH_TEXTURE_URLS[theme], THREE.SRGBColorSpace)
+    this.cancelPendingEarthLoad();
+    if (this.selfManagedCanvas) {
+      const source = sharpSource ?? EARTH_THEME_TEXTURES[theme].low;
+      return this.startThemeLoad(theme, source, sharpSource ? "sharp" : "low", null);
+    }
+    return this.startThemeLoad(theme, EARTH_THEME_TEXTURES[theme].low, "low", sharpSource);
+  }
+
+  private startThemeLoad(
+    theme: ThemeMode,
+    source: EarthTextureSource,
+    quality: "low" | "sharp",
+    sharpSource: EarthTextureSource | null,
+  ): Promise<void> {
+    const seq = this.earthLoadSeq;
+    const promise = this.loadImageTexture(source.url, THREE.SRGBColorSpace, source)
       .then((texture) => {
         if (!texture) {
           if (!this.disposed && seq === this.earthLoadSeq && this.requestedEarthTheme === theme) {
             this.failedEarthTheme = theme;
+            this.notifyEarthStatus(theme);
           }
           return;
         }
@@ -2404,10 +2568,15 @@ export class GlobeRenderer {
           return;
         }
         this.failedEarthTheme = null;
-        this.activateEarthTexture(theme, texture);
+        this.activateEarthTexture(theme, texture, quality);
+        if (quality === "low" && sharpSource) {
+          this.startSharpUpgrade(theme, sharpSource, seq);
+        } else {
+          this.notifyEarthStatus(theme);
+        }
       })
       .finally(() => {
-        if (seq === this.earthLoadSeq) {
+        if (seq === this.earthLoadSeq && this.pendingEarthTheme === theme) {
           this.pendingEarthPromise = null;
           this.pendingEarthTheme = null;
         }
@@ -2417,16 +2586,62 @@ export class GlobeRenderer {
     return promise;
   }
 
+  private startSharpUpgrade(
+    theme: ThemeMode,
+    source: EarthTextureSource,
+    seq = this.earthLoadSeq,
+  ): void {
+    const promise = this.loadImageTexture(source.url, THREE.SRGBColorSpace, source)
+      .then((texture) => {
+        if (!texture) return;
+        if (this.disposed || seq !== this.earthLoadSeq || this.requestedEarthTheme !== theme) {
+          texture.dispose();
+          return;
+        }
+        if (this.activeEarthTheme !== theme) {
+          texture.dispose();
+          return;
+        }
+        this.activateEarthTexture(theme, texture, "sharp");
+      })
+      .finally(() => {
+        if (seq === this.earthLoadSeq && this.pendingSharpTheme === theme) {
+          this.pendingSharpPromise = null;
+          this.pendingSharpTheme = null;
+          this.notifyEarthStatus(theme);
+        }
+      });
+    this.pendingSharpPromise = promise;
+    this.pendingSharpTheme = theme;
+    this.notifyEarthStatus(theme);
+  }
+
   private cancelPendingEarthLoad(): void {
     this.earthLoadSeq += 1;
     this.pendingEarthPromise = null;
     this.pendingEarthTheme = null;
+    this.pendingSharpPromise = null;
+    this.pendingSharpTheme = null;
   }
 
-  private activateEarthTexture(theme: ThemeMode, texture: THREE.Texture): void {
+  private notifyEarthStatus(theme: ThemeMode = this.requestedEarthTheme): void {
+    if (!this.onEarthStatus) return;
+    const quality: EarthTextureQuality =
+      this.activeEarthTexture && this.activeEarthTheme === theme && this.activeEarthQuality
+        ? this.activeEarthQuality
+        : "loading";
+    this.onEarthStatus({ quality, pendingSharp: this.pendingSharpTheme === theme });
+  }
+
+  private activateEarthTexture(
+    theme: ThemeMode,
+    texture: THREE.Texture,
+    quality: "low" | "sharp",
+  ): void {
     const previous = this.activeEarthTexture;
     this.activeEarthTexture = texture;
     this.activeEarthTheme = theme;
+    this.activeEarthQuality = quality;
     this.dayUniforms.uDayMap.value = texture;
     this.nightUniforms.uNightMap.value = texture;
     const image = texture.image as
@@ -2827,6 +3042,10 @@ export class GlobeRenderer {
     const distance = Math.max(1.02, frame.cameraDistance);
     const detail = 1 - smoothstep(SHORT_LEG_CAMERA_DISTANCE, STOP_CAMERA_DISTANCE, distance);
     const localAmount = 1 - smoothstep(LOCAL_DETAIL_FADE_START, LOCAL_DETAIL_FADE_END, distance);
+    this.lastCameraLat = frame.cameraLat;
+    this.lastCameraLng = frame.cameraLng;
+    this.lastCameraDistance = distance;
+    this.lastLocalAmount = localAmount;
     this.updateLocalDetailTile(frame.cameraLat, frame.cameraLng, distance, localAmount);
     this.dayUniforms.uDetailAmount.value = detail;
     this.nightUniforms.uDetailAmount.value = detail;
@@ -2846,6 +3065,12 @@ export class GlobeRenderer {
   ): void {
     if (localAmount <= 0.02) return;
     if (!Number.isFinite(cameraLat) || !Number.isFinite(cameraLng)) return;
+    if (!getLocalDetailPolygons()) {
+      this.requestLocalDetail();
+      this.localDetailBounds.set(0, 0, 0, 0);
+      this.localDetailReady = false;
+      return;
+    }
     if (Math.abs(cameraLat) > 76) {
       this.localDetailBounds.set(0, 0, 0, 0);
       this.localDetailReady = false;
@@ -2888,6 +3113,24 @@ export class GlobeRenderer {
       LOCAL_DETAIL_SPAN_DEG,
       LOCAL_DETAIL_SPAN_DEG,
     );
+  }
+
+  private requestLocalDetail(): void {
+    if (this.localDetailRequested) return;
+    this.localDetailRequested = true;
+    void loadLocalDetailPolygons().then(() => {
+      if (this.disposed) return;
+      this.localDetailCenterLat = Number.NaN;
+      this.localDetailCenterLng = Number.NaN;
+      this.localDetailReady = false;
+      this.updateLocalDetailTile(
+        this.lastCameraLat,
+        this.lastCameraLng,
+        this.lastCameraDistance,
+        this.lastLocalAmount,
+      );
+      this.refreshAfterTextureChange();
+    });
   }
 
   private updateCamera(frame: TimelineFrameState): void {
