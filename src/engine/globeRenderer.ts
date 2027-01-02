@@ -2373,12 +2373,17 @@ export class GlobeRenderer {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const blob = await response.blob();
-      let texture: THREE.Texture;
+      let texture: THREE.Texture | null = null;
       if (typeof createImageBitmap === "function") {
-        const bitmap = await this.decodeImageBitmap(blob, source);
-        texture = new THREE.Texture(bitmap);
-        texture.addEventListener("dispose", () => bitmap.close());
-      } else {
+        try {
+          const bitmap = await this.decodeImageBitmap(blob, source);
+          texture = new THREE.Texture(bitmap);
+          texture.addEventListener("dispose", () => bitmap.close());
+        } catch {
+          // Engines without imageOrientation support fall back to an image element.
+        }
+      }
+      if (!texture) {
         const image = await this.loadImageElement(blob);
         const clampedCanvas = this.clampImageToMaxTextureSize(image);
         texture = clampedCanvas ? new THREE.CanvasTexture(clampedCanvas) : new THREE.Texture(image);
@@ -2414,12 +2419,15 @@ export class GlobeRenderer {
           resizeWidth: Math.max(1, Math.floor(source.width * scale)),
           resizeHeight: Math.max(1, Math.floor(source.height * scale)),
           resizeQuality: "high",
+          // Three.js skips UNPACK_FLIP_Y_WEBGL for ImageBitmap sources, so bake
+          // the vertical flip expected by the globe/equirectangular textures here.
+          imageOrientation: "flipY",
         });
       } catch {
         // Older engines reject resize options; decode fully and clamp via canvas below.
       }
     }
-    const bitmap = await createImageBitmap(blob);
+    const bitmap = await createImageBitmap(blob, { imageOrientation: "flipY" });
     if (bitmap.width <= this.maxTextureSize && bitmap.height <= this.maxTextureSize) {
       return bitmap;
     }
