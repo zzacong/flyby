@@ -12,7 +12,7 @@ The 14-second silent how-to above and a 10-second hype montage — in both 16:9 
 
 ## Features
 
-- **Realistic 3D Satellite Globe (Daylight & Night)**: Locally bundled NASA Blue Marble and Black Marble textures served in device-aware tiers—previews show a 2K map immediately while a 4K/8K map sharpens in the background, and exports load a 12K or 16K tier for their output size. Crisp close-up vector coastlines and borders come from locally bundled `world-atlas` 10m data loaded on demand, plus Fresnel atmospheric glow.
+- **Realistic 3D Satellite Globe (Daylight & Night)**: Locally bundled NASA Blue Marble and Black Marble textures served in device-aware tiers—previews show a 2K map immediately while a 4K/8K map sharpens in the background, and exports load a 12K/13K tier matching the look. Crisp close-up vector coastlines and borders come from locally bundled `world-atlas` 10m data loaded on demand, plus Fresnel atmospheric glow.
 - **Visited Country Highlighting**: Highlights each visited country as a glowing filled polygon using `world-atlas` 50m TopoJSON.
 - **Dynamic Camera & Route Choreography**: Zooms in closely on each stop pause (displaying the city pill, leg distance, country flag, and optional month/year), holds a tight close-up across nearby car/train hops, zooms out to orbital altitude while tracking the selected vehicle along a progressively drawn great-circle trail, and pulls back for an outro summary.
 - **Per-Stop Travel Modes**: Planes, cars, or trains per stop, with an **All stops** switch and an apply-to-all option inside the picker; new stops inherit the previous stop's mode.

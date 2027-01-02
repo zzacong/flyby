@@ -103,7 +103,6 @@ const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = 
       { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
     ],
     exportSharp: [
-      { url: "/textures/earth-day-16k.webp", width: 16000, height: 8000 },
       { url: "/textures/earth-day-12k.webp", width: 12288, height: 6144 },
       { url: "/textures/earth-day-8k.webp", width: 8192, height: 4096 },
       { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
@@ -122,8 +121,6 @@ const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = 
     ],
   },
 };
-
-const EXPORT_HIGH_RES_WIDTH = 1200;
 
 const EARTH_TEXTURE_LOAD_ATTEMPTS = 3;
 const EARTH_TEXTURE_RETRY_DELAY_MS = 300;
@@ -1611,7 +1608,6 @@ export class GlobeRenderer {
   private readonly maxTextureSize: number;
   private readonly maxAnisotropy: number;
   private readonly selfManagedCanvas: boolean;
-  private readonly exportWidth: number;
   private readonly previewSharpMaxEdge: number;
   private readonly onEarthStatus?: (status: EarthTextureStatus) => void;
 
@@ -1734,7 +1730,6 @@ export class GlobeRenderer {
     width: number;
     height: number;
     pixelRatio?: number;
-    exportWidth?: number;
     onEarthStatus?: (status: EarthTextureStatus) => void;
   }) {
     const width = Math.max(1, Math.round(Number.isFinite(options.width) ? options.width : 1));
@@ -1750,7 +1745,6 @@ export class GlobeRenderer {
         : fallbackRatio;
     this.pixelRatio = clamp(ratio, 0.25, 4);
     this.selfManagedCanvas = options.canvas === undefined;
-    this.exportWidth = Math.max(1, Math.round(options.exportWidth ?? 1080));
     this.onEarthStatus = options.onEarthStatus;
 
     this.canvas = options.canvas ?? document.createElement("canvas");
@@ -1826,7 +1820,7 @@ export class GlobeRenderer {
       uLocalBounds: { value: this.localDetailBounds },
       uDetailAmount: { value: 0 },
       uLocalAmount: { value: 0 },
-      uDetailTexel: { value: new THREE.Vector2(1 / 16000, 1 / 8000) },
+      uDetailTexel: { value: new THREE.Vector2(1 / 12288, 1 / 6144) },
       uSunColor: { value: new THREE.Color(0xfff6e8) },
       uSunIntensity: { value: 2.6 },
       uAmbientColor: { value: new THREE.Color(0xdbeafe) },
@@ -1858,7 +1852,7 @@ export class GlobeRenderer {
       uLocalBounds: { value: this.localDetailBounds },
       uDetailAmount: { value: 0 },
       uLocalAmount: { value: 0 },
-      uDetailTexel: { value: new THREE.Vector2(1 / 16000, 1 / 8000) },
+      uDetailTexel: { value: new THREE.Vector2(1 / 12288, 1 / 6144) },
       uSunDirection: { value: this.sunDirection },
       uOceanDeep: { value: new THREE.Color(0x061629) },
       uOceanShallow: { value: new THREE.Color(0x0a213b) },
@@ -2554,15 +2548,10 @@ export class GlobeRenderer {
   private earthSharpSource(theme: ThemeMode): EarthTextureSource | null {
     const set = EARTH_THEME_TEXTURES[theme];
     if (this.selfManagedCanvas) {
-      const candidates = set.exportSharp.filter(
-        (source) =>
-          this.exportWidth >= EXPORT_HIGH_RES_WIDTH ||
-          theme !== "daylight" ||
-          source.width <= 12288,
-      );
       return (
-        candidates.find((source) => Math.max(source.width, source.height) <= this.maxTextureSize) ??
-        null
+        set.exportSharp.find(
+          (source) => Math.max(source.width, source.height) <= this.maxTextureSize,
+        ) ?? null
       );
     }
     if (this.previewSharpMaxEdge <= 0) return null;

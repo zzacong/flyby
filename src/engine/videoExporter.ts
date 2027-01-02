@@ -551,7 +551,7 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
 
   let globe: GlobeRenderer | null = null;
   try {
-    const globeRenderer = new GlobeRenderer({ width, height, pixelRatio: 1, exportWidth: width });
+    const globeRenderer = new GlobeRenderer({ width, height, pixelRatio: 1 });
     globe = globeRenderer;
     // Load only the exported theme and the sharpest tier matching the output size.
     await globeRenderer.whenReady(theme);
