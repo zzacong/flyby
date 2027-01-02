@@ -28,10 +28,11 @@ const ARRIVAL_STOP_BASE_SEC = 1.25;
 const SINGLE_STOP_BASE_SEC = 2.0;
 const OUTRO_BASE_SEC = 2.4;
 
-const MIN_FLIGHT_SEC = 1.4;
-const MAX_FLIGHT_SEC = 2.7;
+const MIN_FLIGHT_SEC = 2.0;
+const MAX_FLIGHT_SEC = 2.8;
 const FLIGHT_DISTANCE_SCALE_KM = 500;
 const FLIGHT_LONG_HAUL_KM = 10_000;
+const LEG_ZOOM_SECONDS_PER_RADIUS = 0.35;
 
 export const STOP_CAMERA_DISTANCE = 1.58;
 const MAX_FLIGHT_CAMERA_DISTANCE = 2.55;
@@ -240,8 +241,9 @@ export function peakCameraDistanceForLeg(distanceKm: number): number {
   const fitDistance =
     1 + distanceKm / (CLOSE_LEG_FIT_FRACTION * CLOSE_LEG_VISIBLE_WIDTH_KM_PER_RADIUS);
   const closeDistance = Math.max(SHORT_LEG_CAMERA_DISTANCE, fitDistance);
-  const blend = smoothstep(CLOSE_LEG_REFERENCE_KM, CLOSE_LEG_BLEND_END_KM, distanceKm);
-  return closeDistance + (standard - closeDistance) * blend;
+  // Pull out only as far as the leg needs to fit on screen; the standard
+  // orbital zoom is just an upper bound for long-haul flights.
+  return Math.min(standard, closeDistance);
 }
 
 export function peakAltitudeForLeg(distanceKm: number): number {
@@ -251,23 +253,19 @@ export function peakAltitudeForLeg(distanceKm: number): number {
   return SHORT_LEG_ALTITUDE + (standard - SHORT_LEG_ALTITUDE) * blend;
 }
 
-// Adjacent close hops hold the closer of their two camera distances through
-// the shared stop instead of bouncing back out to the standard stop framing.
-function stopHoldCameraDistance(timeline: TripTimeline, stopIndex: number): number | null {
-  if (stopIndex <= 0 || stopIndex >= timeline.legDistancesKm.length) return null;
-  const incoming = timeline.legDistancesKm[stopIndex - 1];
-  const outgoing = timeline.legDistancesKm[stopIndex];
-  if (incoming === undefined || outgoing === undefined) return null;
-  const incomingPeak = peakCameraDistanceForLeg(incoming);
-  const outgoingPeak = peakCameraDistanceForLeg(outgoing);
-  if (incomingPeak >= STOP_CAMERA_DISTANCE || outgoingPeak >= STOP_CAMERA_DISTANCE) {
-    return null;
+// Frame each stop for its closest adjacent hop while keeping the standard stop
+// view as the upper bound, so local legs stay close from start to finish.
+function stopRestCameraDistance(legDistancesKm: readonly number[], stopIndex: number): number {
+  let restDistance = STOP_CAMERA_DISTANCE;
+  const incoming = legDistancesKm[stopIndex - 1];
+  const outgoing = legDistancesKm[stopIndex];
+  if (incoming !== undefined) {
+    restDistance = Math.min(restDistance, peakCameraDistanceForLeg(incoming));
   }
-  return Math.min(incomingPeak, outgoingPeak);
-}
-
-function stopRestCameraDistance(timeline: TripTimeline, stopIndex: number): number {
-  return stopHoldCameraDistance(timeline, stopIndex) ?? STOP_CAMERA_DISTANCE;
+  if (outgoing !== undefined) {
+    restDistance = Math.min(restDistance, peakCameraDistanceForLeg(outgoing));
+  }
+  return restDistance;
 }
 
 interface OverviewSample {
@@ -428,7 +426,13 @@ export function buildTimeline(
 
   for (let legIndex = 0; legIndex < legDistancesKm.length; legIndex++) {
     const distanceKm = legDistancesKm[legIndex] ?? 0;
-    const durationSec = flightBaseDurationSec(distanceKm) * effectiveDurationMultiplier;
+    const peakCameraDistance = peakCameraDistanceForLeg(distanceKm);
+    const zoomTravel =
+      Math.abs(peakCameraDistance - stopRestCameraDistance(legDistancesKm, legIndex)) +
+      Math.abs(peakCameraDistance - stopRestCameraDistance(legDistancesKm, legIndex + 1));
+    const durationSec =
+      (flightBaseDurationSec(distanceKm) + zoomTravel * LEG_ZOOM_SECONDS_PER_RADIUS) *
+      effectiveDurationMultiplier;
     segments.push({
       kind: "flight",
       startSec: cursor,
@@ -437,7 +441,7 @@ export function buildTimeline(
       fromStopIndex: legIndex,
       toStopIndex: legIndex + 1,
       distanceKm,
-      peakCameraDistance: peakCameraDistanceForLeg(distanceKm),
+      peakCameraDistance,
     });
     cursor += durationSec;
 
@@ -566,7 +570,7 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     const isInitial = stopIndex === 0;
     const legIndex = isInitial ? -1 : stopIndex - 1;
     const incomingDistance = legIndex >= 0 ? (legDistancesKm[legIndex] ?? 0) : 0;
-    const restCameraDistance = stopRestCameraDistance(timeline, stopIndex);
+    const restCameraDistance = stopRestCameraDistance(legDistancesKm, stopIndex);
 
     let visitedIsoNumerics: string[];
     let incomingIsoNumeric: string | null = null;
@@ -627,8 +631,8 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     // Ease across the whole leg so close-up zooms never snap in or out near
     // the endpoints; held short hops naturally share the same distance.
     const peakDistance = activeSegment.peakCameraDistance;
-    const startDistance = stopRestCameraDistance(timeline, activeSegment.fromStopIndex);
-    const endDistance = stopRestCameraDistance(timeline, activeSegment.toStopIndex);
+    const startDistance = stopRestCameraDistance(legDistancesKm, activeSegment.fromStopIndex);
+    const endDistance = stopRestCameraDistance(legDistancesKm, activeSegment.toStopIndex);
     const zoomEase = Math.sin(Math.PI * u) ** 2;
     const restDistance = u < 0.5 ? startDistance : endDistance;
     const cameraDistance = restDistance + (peakDistance - restDistance) * zoomEase;
@@ -681,8 +685,10 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     { lat: timeline.overviewLat, lng: timeline.overviewLng },
     eased,
   );
+  const outroStartDistance = stopRestCameraDistance(legDistancesKm, stops.length - 1);
+  const outroZoomEased = easeInOutSine(u);
   const cameraDistance =
-    STOP_CAMERA_DISTANCE + (OUTRO_CAMERA_DISTANCE - STOP_CAMERA_DISTANCE) * eased;
+    outroStartDistance + (OUTRO_CAMERA_DISTANCE - outroStartDistance) * outroZoomEased;
 
   return {
     timeSec: t,
