@@ -401,12 +401,16 @@ function HomeBaseControls({ home, onSetHome }: HomeBaseControlsProps) {
   );
 }
 
-function TitleField() {
+function TitleField({ disabled = false }: { disabled?: boolean }) {
   const title = useTripStore((state) => state.title);
   const setTitle = useTripStore((state) => state.setTitle);
 
   return (
-    <>
+    <div
+      inert={disabled}
+      aria-disabled={disabled || undefined}
+      className={cn("transition-opacity", disabled && "opacity-60")}
+    >
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <label
           htmlFor="trip-video-title"
@@ -467,7 +471,7 @@ function TitleField() {
           </label>
         </span>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -901,9 +905,13 @@ export function TripStudio({ model }: { model: StudioModel }) {
           <button
             type="button"
             onClick={model.onOpenTransfer}
+            inert={model.exporting}
             title="Share a link, copy trip JSON, or import a trip"
             aria-label="Share or import trip"
-            className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs transition-all hover:-translate-y-px hover:bg-sun-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-0 active:shadow-none"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs transition-all hover:-translate-y-px hover:bg-sun-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral active:translate-y-0 active:shadow-none",
+              model.exporting && "opacity-45 saturate-50",
+            )}
           >
             <Share2 className="size-3.25" strokeWidth={2.4} aria-hidden />
             <span className="sm:hidden">Share</span>
@@ -918,7 +926,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
             <span aria-hidden className="size-1.5 rounded-full bg-success" />
             Saved locally
           </span>
-          <span className="hidden sm:inline-flex">
+          <span
+            className={cn("hidden sm:inline-flex", model.exporting && "opacity-45 saturate-50")}
+            inert={model.exporting}
+          >
             <CopyLinkButton />
           </span>
           <span className="hidden rounded-full border-2 border-ink bg-cream px-3 py-1.5 text-[10.5px] leading-none font-extrabold whitespace-nowrap shadow-stamp-xs sm:inline-flex">
@@ -961,7 +972,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
                 Been somewhere good? Make it an Instagram Reel.
               </p>
 
-              <TitleField />
+              <TitleField disabled={model.exporting} />
 
               <div
                 aria-live="polite"
@@ -985,7 +996,11 @@ export function TripStudio({ model }: { model: StudioModel }) {
 
             <section
               aria-label="Route stops"
-              className="studio-compact-route relative z-20 order-2 mt-7 border-t-[3px] border-ink bg-coral px-4 pt-5 pb-14 sm:px-8 xl:mt-4 xl:rounded-[22px] xl:border-2 xl:px-4 xl:pt-4 xl:pb-4 xl:shadow-stamp-lg"
+              inert={model.exporting}
+              className={cn(
+                "studio-compact-route relative z-20 order-2 mt-7 border-t-[3px] border-ink bg-coral px-4 pt-5 pb-14 transition-opacity sm:px-8 xl:mt-4 xl:rounded-[22px] xl:border-2 xl:px-4 xl:pt-4 xl:pb-4 xl:shadow-stamp-lg",
+                model.exporting && "opacity-60",
+              )}
             >
               <div
                 aria-hidden
@@ -1135,7 +1150,13 @@ export function TripStudio({ model }: { model: StudioModel }) {
             </section>
 
             <div className="studio-compact-kit relative z-2 order-4 mx-5 mt-7 mb-2 rounded-3xl border-2 border-ink bg-cream p-4 shadow-stamp-lg sm:mx-8 xl:mx-0 xl:mt-4 xl:mb-0">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-3.5">
+              <div
+                inert={model.exporting}
+                className={cn(
+                  "flex flex-wrap items-center gap-x-5 gap-y-3.5 transition-opacity",
+                  model.exporting && "opacity-60",
+                )}
+              >
                 <div>
                   <span className={cn("mb-1.5 block", KIT_LABEL)}>Look</span>
                   <div
@@ -1238,7 +1259,10 @@ export function TripStudio({ model }: { model: StudioModel }) {
                 </div>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink/14 pt-2.5">
+              <div
+                inert={model.exporting}
+                className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink/14 pt-2.5"
+              >
                 <div className="flex items-center gap-2">
                   <span className={KIT_LABEL}>Quality</span>
                   <div role="group" aria-label="Export resolution" className={KIT_SEGMENT_GROUP}>
@@ -1403,7 +1427,11 @@ export function TripStudio({ model }: { model: StudioModel }) {
               <div
                 role="group"
                 aria-label="Reel playback controls"
-                className="relative z-20 -mt-5 flex w-[min(86vw,336px)] items-center gap-2 rounded-full border-2 border-ink bg-cream py-1.5 pr-1.5 pl-1.5 shadow-stamp-md"
+                inert={model.exporting}
+                className={cn(
+                  "relative z-20 -mt-5 flex w-[min(86vw,336px)] items-center gap-2 rounded-full border-2 border-ink bg-cream py-1.5 pr-1.5 pl-1.5 shadow-stamp-md transition-opacity",
+                  model.exporting && "opacity-60",
+                )}
               >
                 <button
                   type="button"
