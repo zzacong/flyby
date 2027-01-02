@@ -15,15 +15,26 @@ import {
   shareVideoFile,
   type DeviceInfo,
 } from "@/lib/exportDelivery";
-import { startTripUrlSync } from "@/store/tripUrlSync";
 import { useTripStore } from "@/store/useTripStore";
 import { parseTripInput } from "@/trip/spec";
 
 import { EXPORT_RESOLUTIONS, type TripTimeline } from "./types";
 
+const TRIP_URL_PARAMS = ["trip", "stops", "title", "theme", "speed"] as const;
+
 interface TransferDraft {
   input: string;
   issues: readonly string[];
+}
+
+function clearTripUrlParams(url: URL): boolean {
+  let changed = false;
+  for (const key of TRIP_URL_PARAMS) {
+    if (!url.searchParams.has(key)) continue;
+    url.searchParams.delete(key);
+    changed = true;
+  }
+  return changed;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -108,7 +119,6 @@ export default function App() {
           : info,
       );
       let cancelled = false;
-      let stopUrlSync: (() => void) | null = null;
 
       void (async () => {
         try {
@@ -118,38 +128,34 @@ export default function App() {
         } catch {
           // A broken localStorage draft must not stop a shared link from loading.
         }
-        if (cancelled) return;
+        if (cancelled || initialTripHandledRef.current) return;
 
-        if (!initialTripHandledRef.current) {
-          const url = new URL(window.location.href);
-          const param = url.searchParams.get("trip");
-          if (param !== null) {
-            initialTripHandledRef.current = true;
-            const result = parseTripInput(param);
-            if (!result.ok) {
-              setTransferDraft({ input: url.toString(), issues: result.errors });
-              setTransferOpen(true);
-            } else {
-              useTripStore.getState().applyTrip(result.trip);
-              url.searchParams.delete("trip");
-              window.history.replaceState(null, "", url.toString());
-              const tripTitle = result.trip.title || "Untitled trip";
-              const warning = result.warnings[0];
-              const warningText =
-                result.warnings.length > 0 && warning
-                  ? ` (${result.warnings.length} adjustment${result.warnings.length === 1 ? "" : "s"}: ${warning})`
-                  : "";
-              showToast(`Loaded shared trip “${tripTitle}”.${warningText}`);
-            }
-          }
+        const url = new URL(window.location.href);
+        const hasTripLink = url.searchParams.has("trip") || url.searchParams.has("stops");
+        if (!hasTripLink) return;
+
+        initialTripHandledRef.current = true;
+        const result = parseTripInput(url.toString());
+        if (!result.ok) {
+          setTransferDraft({ input: url.toString(), issues: result.errors });
+          setTransferOpen(true);
+          return;
         }
-        if (cancelled) return;
-        stopUrlSync = startTripUrlSync();
+        useTripStore.getState().applyTrip(result.trip);
+        if (clearTripUrlParams(url)) {
+          window.history.replaceState(null, "", url.toString());
+        }
+        const tripTitle = result.trip.title || "Untitled trip";
+        const warning = result.warnings[0];
+        const warningText =
+          result.warnings.length > 0 && warning
+            ? ` (${result.warnings.length} adjustment${result.warnings.length === 1 ? "" : "s"}: ${warning})`
+            : "";
+        showToast(`Loaded shared trip “${tripTitle}”.${warningText}`);
       })();
 
       return () => {
         cancelled = true;
-        stopUrlSync?.();
         abortRef.current?.abort();
         if (toastTimerRef.current !== null) {
           window.clearTimeout(toastTimerRef.current);
@@ -176,8 +182,7 @@ export default function App() {
   const handleTripImported = useCallback(
     (message: string) => {
       const url = new URL(window.location.href);
-      if (url.searchParams.has("trip")) {
-        url.searchParams.delete("trip");
+      if (clearTripUrlParams(url)) {
         window.history.replaceState(null, "", url.toString());
       }
       setPlaying(false);

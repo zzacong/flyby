@@ -73,6 +73,8 @@ A trip can be shared as a URL (`/?trip=<base64url(JSON)>`) or as raw JSON. Openi
 - Stops can be plain place strings or objects with optional `month` (1–12) and `year`.
 - `title`, `theme`, `pace`, `fps`, and `resolution` are optional. `speedScale` overrides the pace preset (0.5–4).
 - `public/places.json` is the bundled place index (id, label, country, coordinates, aliases). Run `pnpm places` after changing `src/data/locations.ts`; the production build fails if the index is stale.
+- Opening a share link loads the trip into the studio and clears the link params from the address bar. Later edits stay in this browser's `localStorage`; use **Copy link** or **Share / import** to get a fresh `?trip=` link for the current trip.
+- Older `?stops=...&title=...&theme=...&speed=...` links still open and can be pasted into the import box. That format did not store pace, FPS, or resolution, so those settings use defaults.
 - In the app, **Share / import** copies the share link or JSON, or loads pasted JSON and links.
 
 ## Browser Support

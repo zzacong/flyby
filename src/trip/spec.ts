@@ -1,4 +1,5 @@
 import { displayPlace, formatPlace, resolvePlace } from "@/data/locations";
+import { parseLegacyStopsUrl } from "@/trip/legacyStopsUrl";
 import {
   clampSpeedScale,
   paceForSpeedScale,
@@ -39,6 +40,8 @@ export interface ResolvedTripStop {
   location: LocationOption;
   month?: number;
   year?: number;
+  /** Legacy `?stops=` links can carry custom display labels. */
+  label?: { name: string; country: string };
 }
 
 export interface ResolvedTrip {
@@ -312,27 +315,64 @@ export function parseTripSpec(input: unknown): TripSpecResult {
   };
 }
 
+function tripFromLegacySearch(search: string): TripSpecResult | null {
+  const legacy = parseLegacyStopsUrl(search);
+  if (!legacy) return null;
+  return {
+    ok: true,
+    trip: {
+      title: legacy.title,
+      theme: legacy.theme,
+      pace: paceForSpeedScale(legacy.speedScale) ?? "normal",
+      speedScale: legacy.speedScale,
+      exportResolution: "1080p",
+      exportFps: 30,
+      stops: legacy.stops.map(({ location, name, country, month, year }) => ({
+        location,
+        ...(name !== location.name || country !== location.country
+          ? { label: { name, country } }
+          : {}),
+        ...(month !== undefined ? { month } : {}),
+        ...(year !== undefined ? { year } : {}),
+      })),
+    },
+    warnings: [],
+  };
+}
+
 export function parseTripInput(input: string): TripSpecResult {
   const trimmed = input.trim();
   if (!trimmed) return { ok: false, errors: ["Paste a Flyby link or trip JSON."] };
 
   let tripValue: string | null = null;
   if (/^https?:\/\//i.test(trimmed)) {
+    let url: URL;
     try {
-      tripValue = new URL(trimmed).searchParams.get("trip");
+      url = new URL(trimmed);
     } catch {
       return { ok: false, errors: ["That Flyby link is not a valid URL."] };
     }
+    tripValue = url.searchParams.get("trip");
     if (tripValue === null) {
-      return { ok: false, errors: ['That link has no "trip" parameter (expected ?trip=...).'] };
+      const legacy = tripFromLegacySearch(url.search);
+      if (legacy) return legacy;
+      return { ok: false, errors: ['That link has no trip data (expected "?trip=...").'] };
     }
-  } else if (trimmed.startsWith("?") || trimmed.startsWith("trip=")) {
+  } else if (
+    trimmed.startsWith("?") ||
+    trimmed.startsWith("trip=") ||
+    trimmed.startsWith("stops=")
+  ) {
     const query = trimmed.startsWith("?") ? trimmed.slice(1) : trimmed;
-    const value = new URLSearchParams(query).get("trip");
-    if (value === null) {
-      return { ok: false, errors: ['That query has no "trip" parameter (expected ?trip=...).'] };
+    const params = new URLSearchParams(query);
+    const value = params.get("trip");
+    if (value !== null) {
+      tripValue = value;
+    } else {
+      const legacy = tripFromLegacySearch(query);
+      if (legacy) return legacy;
+      return { ok: false, errors: ['That link has no trip data (expected "?trip=...").'] };
     }
-    tripValue = value;
   } else {
     tripValue = trimmed;
   }

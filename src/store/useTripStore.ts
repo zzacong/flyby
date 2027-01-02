@@ -2,7 +2,6 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
 import { SAMPLE_STOPS } from "@/data/locations";
-import type { TripUrlState } from "@/store/tripUrl";
 import type { ResolvedTrip } from "@/trip/spec";
 import {
   clampSpeedScale,
@@ -41,7 +40,6 @@ export interface TripStore {
   setShowSafeZones: (show: boolean) => void;
   setExportResolution: (resolution: ExportResolution) => void;
   setExportFps: (fps: ExportFps) => void;
-  applyTripState: (trip: TripUrlState) => void;
   applyTrip: (trip: ResolvedTrip) => void;
   loadSample: () => void;
   clearStops: () => void;
@@ -175,24 +173,15 @@ export const useTripStore = create<TripStore>()(
       setExportResolution: (exportResolution) => set({ exportResolution }),
       setExportFps: (exportFps) => set({ exportFps }),
 
-      applyTripState: (trip) =>
-        set({
-          title: trip.title,
-          stops: trip.stops,
-          theme: trip.theme,
-          speedScale: trip.speedScale,
-          pace: paceForSpeedScale(trip.speedScale) ?? "normal",
-        }),
-
       applyTrip: (trip) =>
         set({
           title: trip.title,
-          stops: trip.stops.map(({ location, month, year }) => {
+          stops: trip.stops.map(({ location, month, year, label }) => {
             const stop: TripStop = {
               id: createStopId(),
               locationId: location.id,
-              name: location.name,
-              country: location.country,
+              name: label?.name ?? location.name,
+              country: label?.country ?? location.country,
               countryCode: location.countryCode,
               isoNumeric: location.isoNumeric,
               flag: location.flag,

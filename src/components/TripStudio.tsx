@@ -24,6 +24,7 @@ import {
 import { memo, useCallback, useRef, useState, type CSSProperties, type DragEvent } from "react";
 
 import { useTripStore } from "@/store/useTripStore";
+import { buildShareUrl, tripSpecFromState } from "@/trip/spec";
 import {
   clampSpeedScale,
   EXPORT_FPS_OPTIONS,
@@ -129,7 +130,11 @@ function CopyLinkButton() {
   }, []);
 
   const handleCopy = async () => {
-    const copied = await copyTextToClipboard(window.location.href);
+    const shareUrl = buildShareUrl(
+      tripSpecFromState(useTripStore.getState()),
+      window.location.href,
+    );
+    const copied = await copyTextToClipboard(shareUrl);
     setState(copied ? "copied" : "error");
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
