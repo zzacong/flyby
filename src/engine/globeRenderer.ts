@@ -1641,6 +1641,7 @@ export class GlobeRenderer {
   private pendingSharpTheme: ThemeMode | null = null;
   private activeEarthQuality: "low" | "sharp" | null = null;
   private failedEarthTheme: ThemeMode | null = null;
+  private failedSharpTheme: ThemeMode | null = null;
   private readonly preloadedEarthTextures = new Map<ThemeMode, THREE.Texture>();
   private hasRendered = false;
   private explicitAssetsRequested = false;
@@ -2252,6 +2253,7 @@ export class GlobeRenderer {
   loadAssets(initialTheme?: ThemeMode): Promise<void> {
     this.explicitAssetsRequested = true;
     this.failedEarthTheme = null;
+    this.failedSharpTheme = null;
     if (this.disposed) return Promise.resolve();
     const theme = initialTheme ?? this.currentTheme ?? "daylight";
     if (theme !== this.currentTheme) this.applyTheme(theme);
@@ -2357,6 +2359,7 @@ export class GlobeRenderer {
     this.pendingSharpTheme = null;
     this.activeEarthQuality = null;
     this.failedEarthTheme = null;
+    this.failedSharpTheme = null;
     this.whenReadyPromise = null;
 
     if (this.activeEarthTexture) {
@@ -2576,6 +2579,9 @@ export class GlobeRenderer {
     if (this.failedEarthTheme !== null && this.failedEarthTheme !== theme) {
       this.failedEarthTheme = null;
     }
+    if (this.failedSharpTheme !== null && this.failedSharpTheme !== theme) {
+      this.failedSharpTheme = null;
+    }
 
     const preloaded = this.preloadedEarthTextures.get(theme);
     if (preloaded) {
@@ -2593,7 +2599,12 @@ export class GlobeRenderer {
     const sharpSource = this.earthSharpSource(theme);
 
     if (this.activeEarthTexture && this.activeEarthTheme === theme) {
-      if (this.selfManagedCanvas || !sharpSource || this.activeEarthQuality === "sharp") {
+      if (
+        this.selfManagedCanvas ||
+        !sharpSource ||
+        this.activeEarthQuality === "sharp" ||
+        this.failedSharpTheme === theme
+      ) {
         this.syncEarthMeshVisibility();
         return Promise.resolve();
       }
@@ -2665,7 +2676,12 @@ export class GlobeRenderer {
   ): void {
     const promise = this.loadImageTexture(source.url, THREE.SRGBColorSpace, source)
       .then((texture) => {
-        if (!texture) return;
+        if (!texture) {
+          if (!this.disposed && seq === this.earthLoadSeq && this.requestedEarthTheme === theme) {
+            this.failedSharpTheme = theme;
+          }
+          return;
+        }
         if (this.disposed || seq !== this.earthLoadSeq || this.requestedEarthTheme !== theme) {
           texture.dispose();
           return;
