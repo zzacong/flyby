@@ -141,6 +141,7 @@ function PreviewSurfaceComponent({
   const [size, setSize] = useState<PreviewSize>(FALLBACK_SIZE);
   const [ready, setReady] = useState(false);
   const [sharpening, setSharpening] = useState(false);
+  const [released, setReleased] = useState(false);
 
   const stops = timeline.stops;
   const total = timeline.totalDurationSec;
@@ -251,10 +252,12 @@ function PreviewSurfaceComponent({
       const control: PreviewControl = {
         release: () => {
           if (cancelled) return;
+          setReleased(true);
           teardown(true);
         },
         restore: () => {
           if (cancelled || renderer) return;
+          setReleased(false);
           mount();
         },
       };
@@ -312,7 +315,7 @@ function PreviewSurfaceComponent({
         aria-hidden
         className="pointer-events-none absolute inset-0 z-2 block h-full w-full"
       />
-      {!ready && stops.length > 0 && (
+      {!ready && !exporting && !released && stops.length > 0 && (
         <div
           role="status"
           aria-live="polite"
@@ -336,7 +339,7 @@ function PreviewSurfaceComponent({
           </span>
         </div>
       )}
-      {ready && sharpening && !exporting && (
+      {ready && sharpening && !exporting && !released && (
         <div
           role="status"
           aria-live="polite"
@@ -350,7 +353,7 @@ function PreviewSurfaceComponent({
         <div
           role="status"
           aria-live="polite"
-          className="absolute inset-0 z-4 grid place-items-center bg-night/75 backdrop-blur-[2px]"
+          className="absolute inset-0 z-4 grid place-items-center bg-night"
         >
           <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
             <LoaderCircle
