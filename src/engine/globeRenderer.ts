@@ -1356,6 +1356,7 @@ interface LegRig {
 }
 
 interface PinRig {
+  up: THREE.Vector3;
   sprite: THREE.Sprite;
   core: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 }
@@ -3342,7 +3343,7 @@ export class GlobeRenderer {
       core.visible = false;
 
       this.pinsRoot.add(sprite, core);
-      this.pins.push({ sprite, core });
+      this.pins.push({ up, sprite, core });
     }
   }
 
@@ -3400,6 +3401,16 @@ export class GlobeRenderer {
     // Keep pins visually constant whenever the camera comes inside the stop
     // distance, including held close-ups between consecutive short stops.
     const pinDepthComp = clamp((frame.cameraDistance - 1) / STOP_DEPTH, PIN_DEPTH_SCALE_MIN, 1);
+    // Pins float above the surface at orbital zoom, but their elevation would
+    // cause strong parallax against the route endpoints in close-ups.
+    const pinCloseLift = 1 - smoothstep(
+      SHORT_LEG_CAMERA_DISTANCE,
+      STOP_CAMERA_DISTANCE,
+      frame.cameraDistance,
+    );
+    const pinCoreRadius = PIN_CORE_RADIUS + (1 + ARC_BASE_LIFT - PIN_CORE_RADIUS) * pinCloseLift;
+    const pinSpriteRadius =
+      PIN_SPRITE_RADIUS + (1 + ARC_BASE_LIFT - PIN_SPRITE_RADIUS) * pinCloseLift;
 
     for (let i = 0; i < this.pins.length; i++) {
       const pin = this.pins[i];
@@ -3414,6 +3425,8 @@ export class GlobeRenderer {
       const pinMaterials = this.pinMaterialSets[swatchIndex]!;
       pin.sprite.material = isActive ? pinMaterials.glowActive : pinMaterials.glowVisited;
       pin.core.material = isActive ? pinMaterials.coreActive : pinMaterials.coreVisited;
+      pin.sprite.position.copy(pin.up).multiplyScalar(pinSpriteRadius);
+      pin.core.position.copy(pin.up).multiplyScalar(pinCoreRadius);
 
       const pulse = isActive ? 1 + 0.1 * Math.sin(frame.pauseProgress * Math.PI * 4) : 1;
       const baseScale = isActive ? 0.046 : 0.034;
@@ -3436,7 +3449,8 @@ export class GlobeRenderer {
         continue;
       }
       material.color.setHex(activeSwatch.halo);
-      const [x, y, z] = latLngToVec3(activeStop.lat, activeStop.lng, RIPPLE_RADIUS);
+      const rippleRadius = RIPPLE_RADIUS + (1 + ARC_BASE_LIFT - RIPPLE_RADIUS) * pinCloseLift;
+      const [x, y, z] = latLngToVec3(activeStop.lat, activeStop.lng, rippleRadius);
       this.tmpA.set(x, y, z);
       this.tmpB.copy(this.tmpA).normalize();
       mesh.position.copy(this.tmpA);
