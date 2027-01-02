@@ -19,6 +19,8 @@ import type {
   TripStop,
 } from "@/types";
 
+export const TRIP_STORAGE_KEY = "flyby-trip-v1";
+
 export interface TripStore {
   title: string;
   stops: TripStop[];
@@ -209,7 +211,7 @@ export const useTripStore = create<TripStore>()(
       clearStops: () => set({ stops: [] }),
     }),
     {
-      name: "flyby-trip-v1",
+      name: TRIP_STORAGE_KEY,
       storage: createJSONStorage(getStorage),
       // Server-rendered and first client-rendered markup must start from the same
       // default state; App rehydrates from localStorage in its mount ref callback.

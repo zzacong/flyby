@@ -37,6 +37,14 @@ function clearTripUrlParams(url: URL): boolean {
   return changed;
 }
 
+function revealBootContent() {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      document.documentElement.classList.remove("trip-link-booting");
+    });
+  });
+}
+
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
@@ -128,30 +136,34 @@ export default function App() {
         } catch {
           // A broken localStorage draft must not stop a shared link from loading.
         }
-        if (cancelled || initialTripHandledRef.current) return;
+        if (cancelled) return;
 
-        const url = new URL(window.location.href);
-        const hasTripLink = url.searchParams.has("trip") || url.searchParams.has("stops");
-        if (!hasTripLink) return;
-
-        initialTripHandledRef.current = true;
-        const result = parseTripInput(url.toString());
-        if (!result.ok) {
-          setTransferDraft({ input: url.toString(), issues: result.errors });
-          setTransferOpen(true);
-          return;
+        if (!initialTripHandledRef.current) {
+          const url = new URL(window.location.href);
+          const hasTripLink = url.searchParams.has("trip") || url.searchParams.has("stops");
+          if (hasTripLink) {
+            initialTripHandledRef.current = true;
+            const result = parseTripInput(url.toString());
+            if (!result.ok) {
+              setTransferDraft({ input: url.toString(), issues: result.errors });
+              setTransferOpen(true);
+            } else {
+              useTripStore.getState().applyTrip(result.trip);
+              if (clearTripUrlParams(url)) {
+                window.history.replaceState(null, "", url.toString());
+              }
+              const tripTitle = result.trip.title || "Untitled trip";
+              const warning = result.warnings[0];
+              const warningText =
+                result.warnings.length > 0 && warning
+                  ? ` (${result.warnings.length} adjustment${result.warnings.length === 1 ? "" : "s"}: ${warning})`
+                  : "";
+              showToast(`Loaded shared trip “${tripTitle}”.${warningText}`);
+            }
+          }
         }
-        useTripStore.getState().applyTrip(result.trip);
-        if (clearTripUrlParams(url)) {
-          window.history.replaceState(null, "", url.toString());
-        }
-        const tripTitle = result.trip.title || "Untitled trip";
-        const warning = result.warnings[0];
-        const warningText =
-          result.warnings.length > 0 && warning
-            ? ` (${result.warnings.length} adjustment${result.warnings.length === 1 ? "" : "s"}: ${warning})`
-            : "";
-        showToast(`Loaded shared trip “${tripTitle}”.${warningText}`);
+        if (cancelled) return;
+        revealBootContent();
       })();
 
       return () => {
