@@ -14,6 +14,7 @@ import {
   haversineDistanceKm,
   latLngToVec3,
   peakAltitudeForLeg,
+  peakCameraDistanceForLeg,
   SHORT_LEG_CAMERA_DISTANCE,
   slerpLatLng,
   STOP_CAMERA_DISTANCE,
@@ -236,7 +237,7 @@ function normalizeIsoNumeric(value: string | number | null | undefined): string 
   return raw.padStart(3, "0");
 }
 
-function getCountryFeatures(): readonly CountryFeature[] {
+function getCountryFeatures(): CountryFeature[] {
   if (!countryFeatures) {
     const features: CountryFeature[] = [];
     const map = new Map<string, CountryFeature>();
@@ -293,6 +294,7 @@ interface DetailPolygon {
 
 let localDetailPolygons: DetailPolygon[] | null = null;
 let localDetailPromise: Promise<void> | null = null;
+let fallbackDetailPolygons: DetailPolygon[] | null = null;
 
 function toDetailPolygons(collection: CountryFeatureCollection): DetailPolygon[] {
   const polygons: DetailPolygon[] = [];
@@ -365,7 +367,20 @@ function loadLocalDetailPolygons(): Promise<void> {
 }
 
 function getLocalDetailPolygons(): DetailPolygon[] | null {
-  return localDetailPolygons;
+  return localDetailPolygons && localDetailPolygons.length > 0 ? localDetailPolygons : null;
+}
+
+// The 50m countries are already in the main bundle for highlights and land
+// masks, so close-ups can render crisp vector coastlines immediately while the
+// detailed 10m tile downloads in the background.
+function getFallbackDetailPolygons(): DetailPolygon[] {
+  if (!fallbackDetailPolygons) {
+    fallbackDetailPolygons = toDetailPolygons({
+      type: "FeatureCollection",
+      features: getCountryFeatures(),
+    });
+  }
+  return fallbackDetailPolygons;
 }
 
 function traceDetailRing(
@@ -416,8 +431,7 @@ function drawLocalDetailCanvas(
   if (minLng < -180 || minLng + LOCAL_DETAIL_SPAN_DEG > 180) return false;
   const ctx = canvas.getContext("2d");
   if (!ctx) return false;
-  const polygons = getLocalDetailPolygons();
-  if (!polygons) return false;
+  const polygons = getLocalDetailPolygons() ?? getFallbackDetailPolygons();
 
   const margin = 0.25;
   const visible = polygons.filter(
@@ -1248,6 +1262,7 @@ const INCOMING_HIGHLIGHT_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec3 uOrigin;
 uniform float uProgress;
+uniform float uOpacity;
 varying vec2 vUv;
 varying vec3 vUnitPos;
 void main() {
@@ -1264,7 +1279,7 @@ void main() {
     * (1.0 - smoothstep(0.75, 1.0, uProgress))
     * smoothstep(0.0, 0.15, uProgress);
   vec3 color = tex.rgb + vec3(1.0, 0.94, 0.82) * (crest * 0.32);
-  gl_FragColor = vec4(color, tex.a * mask);
+  gl_FragColor = vec4(color, tex.a * mask * uOpacity);
   #include <colorspace_fragment>
 }
 `;
@@ -1276,6 +1291,7 @@ interface IncomingHighlightUniforms {
   uMap: THREE.IUniform<THREE.Texture>;
   uOrigin: THREE.IUniform<THREE.Vector3>;
   uProgress: THREE.IUniform<number>;
+  uOpacity: THREE.IUniform<number>;
 }
 
 interface DayEarthUniforms {
@@ -1906,6 +1922,7 @@ export class GlobeRenderer {
       uMap: { value: this.incomingHighlightTexture },
       uOrigin: { value: new THREE.Vector3(0, 1, 0) },
       uProgress: { value: 0 },
+      uOpacity: { value: 1 },
     };
     this.incomingHighlightUniforms = incomingHighlightUniforms;
     const incomingHighlightMaterial = this.trackMaterial(
@@ -3060,10 +3077,13 @@ export class GlobeRenderer {
     this.nightUniforms.uDetailAmount.value = detail;
     this.dayUniforms.uLocalAmount.value = localAmount;
     this.nightUniforms.uLocalAmount.value = localAmount;
-    // The country-highlight canvas is a coarse global overlay; hide it during
-    // close-ups so the high-resolution satellite map stays crisp and legible.
-    this.highlightMesh.material.opacity = 1 - detail;
-    this.highlightMesh.visible = detail < 0.999;
+    // The country-highlight canvases are coarse global overlays; fade them out
+    // during close-ups so the high-resolution map stays crisp and legible.
+    const highlightFade = 1 - detail;
+    this.highlightMesh.material.opacity = highlightFade;
+    this.highlightMesh.visible = highlightFade > 0.001;
+    this.incomingHighlightUniforms.uOpacity.value = highlightFade;
+    if (highlightFade <= 0.001) this.incomingHighlightMesh.visible = false;
   }
 
   private updateLocalDetailTile(
@@ -3074,12 +3094,7 @@ export class GlobeRenderer {
   ): void {
     if (localAmount <= 0.02) return;
     if (!Number.isFinite(cameraLat) || !Number.isFinite(cameraLng)) return;
-    if (!getLocalDetailPolygons()) {
-      this.requestLocalDetail();
-      this.localDetailBounds.set(0, 0, 0, 0);
-      this.localDetailReady = false;
-      return;
-    }
+    if (!getLocalDetailPolygons()) this.requestLocalDetail();
     if (Math.abs(cameraLat) > 76) {
       this.localDetailBounds.set(0, 0, 0, 0);
       this.localDetailReady = false;
@@ -3266,6 +3281,9 @@ export class GlobeRenderer {
       if (!from || !to) continue;
 
       const distanceKm = haversineDistanceKm(from, to);
+      if (peakCameraDistanceForLeg(distanceKm) < LOCAL_DETAIL_FADE_END) {
+        void loadLocalDetailPolygons();
+      }
       if (distanceKm < 0.5) {
         // Coincident stops would give Catmull-Rom zero-length tangents (NaN tube).
         const emptyGroup = new THREE.Group();
