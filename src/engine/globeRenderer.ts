@@ -1609,6 +1609,7 @@ export class GlobeRenderer {
   private readonly maxAnisotropy: number;
   private readonly selfManagedCanvas: boolean;
   private readonly previewSharpMaxEdge: number;
+  private readonly exportSharpMaxEdge: number;
   private readonly onEarthStatus?: (status: EarthTextureStatus) => void;
 
   private cssWidth: number;
@@ -1798,6 +1799,9 @@ export class GlobeRenderer {
         : lowMemory
           ? Math.min(this.maxTextureSize, 4096)
           : this.maxTextureSize;
+    // 1080p exports stay at 8K to keep decode/GPU memory modest; 1440p uses 12K/13K.
+    this.exportSharpMaxEdge =
+      width >= 1440 || height >= 2560 ? this.maxTextureSize : Math.min(this.maxTextureSize, 8192);
 
     this.localDetailCanvas = document.createElement("canvas");
     this.localDetailCanvas.width = LOCAL_DETAIL_CANVAS_SIZE;
@@ -2553,7 +2557,7 @@ export class GlobeRenderer {
     if (this.selfManagedCanvas) {
       return (
         set.exportSharp.find(
-          (source) => Math.max(source.width, source.height) <= this.maxTextureSize,
+          (source) => Math.max(source.width, source.height) <= this.exportSharpMaxEdge,
         ) ?? null
       );
     }
@@ -3475,11 +3479,8 @@ export class GlobeRenderer {
     const pinDepthComp = clamp((frame.cameraDistance - 1) / STOP_DEPTH, PIN_DEPTH_SCALE_MIN, 1);
     // Pins float above the surface at orbital zoom, but their elevation would
     // cause strong parallax against the route endpoints in close-ups.
-    const pinCloseLift = 1 - smoothstep(
-      SHORT_LEG_CAMERA_DISTANCE,
-      STOP_CAMERA_DISTANCE,
-      frame.cameraDistance,
-    );
+    const pinCloseLift =
+      1 - smoothstep(SHORT_LEG_CAMERA_DISTANCE, STOP_CAMERA_DISTANCE, frame.cameraDistance);
     const pinCoreRadius = PIN_CORE_RADIUS + (1 + ARC_BASE_LIFT - PIN_CORE_RADIUS) * pinCloseLift;
     const pinSpriteRadius =
       PIN_SPRITE_RADIUS + (1 + ARC_BASE_LIFT - PIN_SPRITE_RADIUS) * pinCloseLift;
