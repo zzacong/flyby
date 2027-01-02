@@ -24,8 +24,8 @@ const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
 const INITIAL_STOP_BASE_SEC = 1.0;
-const ARRIVAL_STOP_BASE_SEC = 0.7;
-const SINGLE_STOP_BASE_SEC = 2.5;
+const ARRIVAL_STOP_BASE_SEC = 1.25;
+const SINGLE_STOP_BASE_SEC = 2.0;
 const OUTRO_BASE_SEC = 2.4;
 
 const MIN_FLIGHT_SEC = 1.4;
@@ -50,8 +50,6 @@ const CLOSE_LEG_BLEND_END_KM = 1200;
 const CLOSE_LEG_FIT_FRACTION = 0.65;
 const CLOSE_LEG_VISIBLE_WIDTH_KM_PER_RADIUS =
   2 * Math.tan(37 * DEG2RAD) * (9 / 16) * EARTH_RADIUS_KM;
-
-const STOP_BREATHE_DEPTH = 0.045;
 
 const LEG_ALTITUDE_BASE = 0.04;
 const LEG_ALTITUDE_EXTRA = 0.11;
@@ -569,8 +567,6 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
     const legIndex = isInitial ? -1 : stopIndex - 1;
     const incomingDistance = legIndex >= 0 ? (legDistancesKm[legIndex] ?? 0) : 0;
     const restCameraDistance = stopRestCameraDistance(timeline, stopIndex);
-    const breatheDepth =
-      STOP_BREATHE_DEPTH * ((restCameraDistance - 1) / (STOP_CAMERA_DISTANCE - 1));
 
     let visitedIsoNumerics: string[];
     let incomingIsoNumeric: string | null = null;
@@ -602,7 +598,7 @@ export function evaluateTimeline(timeline: TripTimeline, timeSec: number): Timel
       outroProgress: 0,
       cameraLat: stop.lat,
       cameraLng: normalizeLng(stop.lng),
-      cameraDistance: restCameraDistance - Math.sin(Math.PI * u) ** 2 * breatheDepth,
+      cameraDistance: restCameraDistance,
       planePosition: { lat: stop.lat, lng: stop.lng, altitude: 0 },
       planeBearingRad: parkedBearingRad(stops, stopIndex, u),
       completedLegs: isInitial ? 0 : stopIndex,
