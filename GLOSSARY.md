@@ -15,6 +15,7 @@ Domain vocabulary used across Flyby's engine, store, and UI.
   - `outro` — Orbital pull-back framing all visited countries and completed trails alongside trip summary stats.
   - `empty` — No stops in the itinerary.
 - **Look (`ThemeMode`)**: Globe visual theme—`"daylight"` (NASA Blue Marble) or `"night"` (NASA Black Marble city lights).
+- **Earth texture quality (`EarthTextureQuality`)**: `low` is the 2K map shown first in preview; `sharp` is the device-selected preview tier (4K or 8K, or 12K/16K for exports). Previews start low and upgrade in the background; exports load their target tier directly. Data-saver mode stays at 2K and very low-memory devices cap previews at 4K.
 - **Close-up map detail**: Fade-in layer active when the camera zooms inside the standard stop distance. It blends object-space micro-detail, a locally rasterized `world-atlas` 10m land/border overlay (red = land, green = country border), and the current theme's border tint over the satellite map, while fading out the coarse global visited-country highlight overlay.
 - **Pace (`PaceMode`)**: Global playback speed multiplier—`"snappy"`, `"normal"`, or `"cinematic"`.
 - **Highlight layer**: The concentric transparent sphere (`CanvasTexture`) in `GlobeRenderer` that paints visited country polygons from `world-atlas` 50m TopoJSON.

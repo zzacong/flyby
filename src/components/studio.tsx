@@ -1,5 +1,6 @@
 // Shared studio infrastructure for Flyby's preview surface and itinerary editor.
 import { cn } from "cn";
+import { LoaderCircle } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -127,6 +128,7 @@ function PreviewSurfaceComponent({
   const [controller] = useState(() => new PreviewController(globeRef, hudCanvasRef));
   const [size, setSize] = useState<PreviewSize>(FALLBACK_SIZE);
   const [ready, setReady] = useState(false);
+  const [sharpening, setSharpening] = useState(false);
 
   const stops = timeline.stops;
   const total = timeline.totalDurationSec;
@@ -180,6 +182,7 @@ function PreviewSurfaceComponent({
     canvas.className = "block h-full w-full";
     host.replaceChildren(canvas);
 
+    let cancelled = false;
     let renderer: GlobeRenderer;
     try {
       const initial = sizeRef.current;
@@ -188,6 +191,9 @@ function PreviewSurfaceComponent({
         width: initial.width,
         height: initial.height,
         pixelRatio: pixelRatio(),
+        onEarthStatus: (status) => {
+          if (!cancelled) setSharpening(status.pendingSharp);
+        },
       });
     } catch (error) {
       console.error("Flyby: could not create the WebGL globe.", error);
@@ -195,7 +201,6 @@ function PreviewSurfaceComponent({
     }
     globeRef.current = renderer;
 
-    let cancelled = false;
     renderer
       .whenReady()
       .then(() => {
@@ -255,6 +260,40 @@ function PreviewSurfaceComponent({
         aria-hidden
         className="pointer-events-none absolute inset-0 z-2 block h-full w-full"
       />
+      {!ready && stops.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-3 grid place-items-center overflow-hidden bg-night"
+        >
+          <div
+            aria-hidden
+            className="absolute size-[72%] rounded-full bg-[radial-gradient(circle_at_35%_30%,#3a7ca5_0%,#14324b_42%,#07131f_74%)] opacity-75"
+          />
+          <div
+            aria-hidden
+            className="absolute size-[72%] rounded-full shadow-[inset_-18px_-12px_38px_rgba(0,0,0,0.62),0_0_44px_rgba(90,142,200,0.28)]"
+          />
+          <span className="relative inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
+            <LoaderCircle
+              className="size-3.5 animate-spin text-coral"
+              strokeWidth={2.4}
+              aria-hidden
+            />
+            Loading Earth…
+          </span>
+        </div>
+      )}
+      {ready && sharpening && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-2.5 left-1/2 z-3 flex -translate-x-1/2 items-center gap-1.5 rounded-full border-2 border-ink bg-cream/95 px-2.5 py-1 text-[10px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-xs"
+        >
+          <LoaderCircle className="size-3 animate-spin text-coral" strokeWidth={2.4} aria-hidden />
+          Sharpening map…
+        </div>
+      )}
       {children}
     </div>
   );
