@@ -55,36 +55,13 @@ const H264_CODEC_CANDIDATES_1080P_60 = [
   "avc1.640028",
   "avc1.42002a",
 ] as const;
-const H264_CODEC_CANDIDATES_1440P_30 = [
-  "avc1.640033",
-  "avc1.640034",
-  "avc1.4d0033",
-  "avc1.420033",
-] as const;
-const H264_CODEC_CANDIDATES_1440P_60 = [
-  "avc1.640034",
-  "avc1.640033",
-  "avc1.4d0034",
-  "avc1.4d0033",
-  "avc1.420033",
-] as const;
 const MAX_ENCODE_QUEUE = 8;
 
-function isHighRes(width: number, height: number): boolean {
-  return height > 1920 || width > 1080;
-}
-
-function h264CodecCandidates(width: number, height: number, fps: number): readonly string[] {
-  if (isHighRes(width, height)) {
-    return fps >= 60 ? H264_CODEC_CANDIDATES_1440P_60 : H264_CODEC_CANDIDATES_1440P_30;
-  }
+function h264CodecCandidates(fps: number): readonly string[] {
   return fps >= 60 ? H264_CODEC_CANDIDATES_1080P_60 : H264_CODEC_CANDIDATES_1080P_30;
 }
 
-export function computeVideoBitrate(width: number, height: number, fps: number): number {
-  if (isHighRes(width, height)) {
-    return fps >= 60 ? 20_000_000 : 14_000_000;
-  }
+export function computeVideoBitrate(fps: number): number {
   return fps >= 60 ? 12_000_000 : 8_000_000;
 }
 
@@ -180,12 +157,12 @@ function slugifyTitle(title: string): string {
 
 async function pickH264Codec(width: number, height: number, fps: number): Promise<string | null> {
   if (!isWebCodecsSupported()) return null;
-  for (const codec of h264CodecCandidates(width, height, fps)) {
+  for (const codec of h264CodecCandidates(fps)) {
     const config: VideoEncoderConfig = {
       codec,
       width,
       height,
-      bitrate: computeVideoBitrate(width, height, fps),
+      bitrate: computeVideoBitrate(fps),
       framerate: fps,
     };
     try {
@@ -553,7 +530,8 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
   try {
     const globeRenderer = new GlobeRenderer({ width, height, pixelRatio: 1 });
     globe = globeRenderer;
-    await globeRenderer.whenReady();
+    // Load only the exported theme and the sharpest tier matching the output size.
+    await globeRenderer.whenReady(theme);
     throwIfAborted(signal);
 
     const composite = document.createElement("canvas");
@@ -586,7 +564,7 @@ export async function exportTripToMp4(options: ExportOptions): Promise<ExportRes
 
     const codec = await pickH264Codec(width, height, fps);
     throwIfAborted(signal);
-    const bitrate = computeVideoBitrate(width, height, fps);
+    const bitrate = computeVideoBitrate(fps);
 
     let webCodecsError: unknown = null;
 

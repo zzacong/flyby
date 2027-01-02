@@ -1,5 +1,6 @@
 // Shared studio infrastructure for Flyby's preview surface and itinerary editor.
 import { cn } from "cn";
+import { LoaderCircle } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -28,8 +29,10 @@ export interface StudioModel {
   activeStopIndex: number;
   exporting: boolean;
   exportPercent: number;
+  previewEnabled: boolean;
   onExport: () => void;
   onCancelExport: () => void;
+  previewControlRef: RefObject<PreviewControl | null>;
   onSelectStop: (index: number) => void;
   onOpenTransfer: () => void;
 }
@@ -51,6 +54,7 @@ export function formatReelLength(seconds: number): string {
 export function blurOnEnterOrEscape(
   event: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>,
 ): void {
+  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
   if (event.key !== "Enter" && event.key !== "Escape") return;
   event.preventDefault();
   event.currentTarget.blur();
@@ -96,6 +100,12 @@ export function usePlayback(
 
 const FALLBACK_SIZE: PreviewSize = { width: 360, height: 640 };
 
+export interface PreviewControl {
+  release: () => void;
+  restore: () => void;
+  retry: () => void;
+}
+
 interface PreviewSurfaceProps {
   timeline: TripTimeline;
   timeSec: number;
@@ -103,7 +113,11 @@ interface PreviewSurfaceProps {
   playing: boolean;
   theme: ThemeMode;
   showSafeZones: boolean;
+  exporting: boolean;
+  exportPercent: number;
+  controlRef: RefObject<PreviewControl | null>;
   onScrubberFrame: (timeSec: number, duration: number) => void;
+  previewEnabled?: boolean;
   className?: string;
   children?: ReactNode;
 }
@@ -115,7 +129,11 @@ function PreviewSurfaceComponent({
   playing,
   theme,
   showSafeZones,
+  exporting,
+  exportPercent,
+  controlRef,
   onScrubberFrame,
+  previewEnabled = true,
   className,
   children,
 }: PreviewSurfaceProps) {
@@ -126,6 +144,11 @@ function PreviewSurfaceComponent({
   const [controller] = useState(() => new PreviewController(globeRef, hudCanvasRef));
   const [size, setSize] = useState<PreviewSize>(FALLBACK_SIZE);
   const [ready, setReady] = useState(false);
+  const [sharpening, setSharpening] = useState(false);
+  const [released, setReleased] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   const stops = timeline.stops;
   const total = timeline.totalDurationSec;
@@ -172,45 +195,111 @@ function PreviewSurfaceComponent({
   );
 
   // Own the WebGL canvas imperatively so StrictMode remounts always get a fresh context.
-  const handleGlobeHostRef = useCallback((host: HTMLDivElement | null) => {
-    if (!host) return;
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
-    canvas.className = "block h-full w-full";
-    host.replaceChildren(canvas);
+  const handleGlobeHostRef = useCallback(
+    (host: HTMLDivElement | null) => {
+      if (!host) return;
+      if (!previewEnabled) {
+        const previous = globeRef.current;
+        globeRef.current = null;
+        if (previous) {
+          previous.dispose();
+          previous.canvas.remove();
+        }
+        return;
+      }
+      let cancelled = false;
+      let mountSeq = 0;
+      let renderer: GlobeRenderer | null = null;
 
-    let renderer: GlobeRenderer;
-    try {
-      const initial = sizeRef.current;
-      renderer = new GlobeRenderer({
-        canvas,
-        width: initial.width,
-        height: initial.height,
-        pixelRatio: pixelRatio(),
-      });
-    } catch (error) {
-      console.error("Flyby: could not create the WebGL globe.", error);
-      return;
-    }
-    globeRef.current = renderer;
+      const teardown = (notify: boolean) => {
+        mountSeq += 1;
+        const previous = renderer;
+        renderer = null;
+        if (previous) {
+          if (globeRef.current === previous) globeRef.current = null;
+          previous.dispose();
+          previous.canvas.remove();
+        }
+        host.replaceChildren();
+        if (notify) {
+          setReady(false);
+          setSharpening(false);
+          setLoadError(false);
+        }
+      };
 
-    let cancelled = false;
-    renderer
-      .whenReady()
-      .then(() => {
-        if (!cancelled) setReady(true);
-      })
-      .catch((error: unknown) => {
-        console.error("Flyby: globe renderer failed to initialise.", error);
-      });
+      const mount = () => {
+        const seq = mountSeq + 1;
+        mountSeq = seq;
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-hidden", "true");
+        canvas.className = "block h-full w-full";
+        host.replaceChildren(canvas);
 
-    return () => {
-      cancelled = true;
-      if (globeRef.current === renderer) globeRef.current = null;
-      renderer.dispose();
-      canvas.remove();
-    };
-  }, []);
+        let next: GlobeRenderer;
+        try {
+          const initial = sizeRef.current;
+          next = new GlobeRenderer({
+            canvas,
+            width: initial.width,
+            height: initial.height,
+            pixelRatio: pixelRatio(),
+            onEarthStatus: (status) => {
+              if (!cancelled && seq === mountSeq) setSharpening(status.pendingSharp);
+            },
+          });
+        } catch (error) {
+          console.error("Flyby: could not create the WebGL globe.", error);
+          return;
+        }
+        renderer = next;
+        globeRef.current = next;
+
+        next
+          .whenReady(themeRef.current)
+          .then(() => {
+            if (cancelled || seq !== mountSeq || renderer !== next) return;
+            setLoadError(false);
+            setReady(true);
+          })
+          .catch((error: unknown) => {
+            if (cancelled || seq !== mountSeq || renderer !== next) return;
+            console.error("Flyby: globe renderer failed to initialise.", error);
+            setLoadError(true);
+          });
+      };
+
+      const control: PreviewControl = {
+        release: () => {
+          if (cancelled) return;
+          setReleased(true);
+          teardown(true);
+        },
+        restore: () => {
+          if (cancelled || renderer) return;
+          setReleased(false);
+          mount();
+        },
+        retry: () => {
+          if (cancelled) return;
+          teardown(false);
+          setReady(false);
+          setSharpening(false);
+          setLoadError(false);
+          mount();
+        },
+      };
+      controlRef.current = control;
+      mount();
+
+      return () => {
+        cancelled = true;
+        if (controlRef.current === control) controlRef.current = null;
+        teardown(false);
+      };
+    },
+    [controlRef, previewEnabled],
+  );
 
   const handleHudCanvasRef = useCallback(
     (canvas: HTMLCanvasElement | null) => {
@@ -254,6 +343,71 @@ function PreviewSurfaceComponent({
         aria-hidden
         className="pointer-events-none absolute inset-0 z-2 block h-full w-full"
       />
+      {!ready && !exporting && !released && stops.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-3 grid place-items-center overflow-hidden bg-night"
+        >
+          <div
+            aria-hidden
+            className="absolute size-[72%] rounded-full bg-[radial-gradient(circle_at_35%_30%,#3a7ca5_0%,#14324b_42%,#07131f_74%)] opacity-75"
+          />
+          <div
+            aria-hidden
+            className="absolute size-[72%] rounded-full shadow-[inset_-18px_-12px_38px_rgba(0,0,0,0.62),0_0_44px_rgba(90,142,200,0.28)]"
+          />
+          {loadError ? (
+            <div className="relative flex flex-col items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
+                Couldn’t load Earth
+              </span>
+              <button
+                type="button"
+                onClick={() => controlRef.current?.retry()}
+                className="rounded-full border-2 border-ink bg-coral px-3.5 py-1.5 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-white shadow-stamp-xs transition-colors hover:bg-coral-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <span className="relative inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
+              <LoaderCircle
+                className="size-3.5 animate-spin text-coral"
+                strokeWidth={2.4}
+                aria-hidden
+              />
+              Loading Earth…
+            </span>
+          )}
+        </div>
+      )}
+      {ready && sharpening && !exporting && !released && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-2.5 left-1/2 z-3 flex -translate-x-1/2 items-center gap-1.5 rounded-full border-2 border-ink bg-cream/95 px-2.5 py-1 text-[10px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-xs"
+        >
+          <LoaderCircle className="size-3 animate-spin text-coral" strokeWidth={2.4} aria-hidden />
+          Sharpening map…
+        </div>
+      )}
+      {exporting && stops.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-4 grid place-items-center bg-night"
+        >
+          <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-cream px-3.5 py-2 text-[11.5px] leading-none font-extrabold whitespace-nowrap text-ink shadow-stamp-sm">
+            <LoaderCircle
+              className="size-3.5 animate-spin text-coral"
+              strokeWidth={2.4}
+              aria-hidden
+            />
+            Rolling your reel… {Math.round(exportPercent)}%
+          </span>
+        </div>
+      )}
       {children}
     </div>
   );
@@ -287,12 +441,13 @@ export function useItineraryEditor(
   const theme = useTripStore((state) => state.theme);
   const speedScale = useTripStore((state) => state.speedScale);
   const showSafeZones = useTripStore((state) => state.showSafeZones);
-  const exportResolution = useTripStore((state) => state.exportResolution);
   const exportFps = useTripStore((state) => state.exportFps);
   const addStop = useTripStore((state) => state.addStop);
   const removeStop = useTripStore((state) => state.removeStop);
   const reorderStops = useTripStore((state) => state.reorderStops);
   const updateStopTime = useTripStore((state) => state.updateStopTime);
+  const setStopTransport = useTripStore((state) => state.setStopTransport);
+  const setAllStopTransports = useTripStore((state) => state.setAllStopTransports);
   const replaceStopLocation = useTripStore((state) => state.replaceStopLocation);
   const setHome = useTripStore((state) => state.setHome);
   const setStopRoundTrip = useTripStore((state) => state.setStopRoundTrip);
@@ -300,12 +455,12 @@ export function useItineraryEditor(
   const setPace = useTripStore((state) => state.setPace);
   const setSpeedScale = useTripStore((state) => state.setSpeedScale);
   const setShowSafeZones = useTripStore((state) => state.setShowSafeZones);
-  const setExportResolution = useTripStore((state) => state.setExportResolution);
   const setExportFps = useTripStore((state) => state.setExportFps);
   const loadSample = useTripStore((state) => state.loadSample);
   const clearStops = useTripStore((state) => state.clearStops);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [transportEditingId, setTransportEditingId] = useState<string | null>(null);
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null);
@@ -321,6 +476,7 @@ export function useItineraryEditor(
       const stop = addStop(location);
       setNewStopId(stop.id);
       setEditingId(null);
+      setTransportEditingId(null);
       setReplacingId(null);
     },
     [addStop],
@@ -328,6 +484,7 @@ export function useItineraryEditor(
 
   const handleToggleMonth = useCallback((id: string) => {
     setEditingId((current) => (current === id ? null : id));
+    setTransportEditingId(null);
     setReplacingId(null);
   }, []);
 
@@ -351,9 +508,35 @@ export function useItineraryEditor(
     [setStopRoundTrip],
   );
 
+  const handleToggleTransport = useCallback((id: string) => {
+    setTransportEditingId((current) => (current === id ? null : id));
+    setEditingId(null);
+    setReplacingId(null);
+  }, []);
+
+  const handleCloseTransport = useCallback(() => {
+    setTransportEditingId(null);
+  }, []);
+
+  const handleChangeTransport = useCallback(
+    (id: string, transport: Parameters<typeof setStopTransport>[1]) => {
+      setStopTransport(id, transport);
+    },
+    [setStopTransport],
+  );
+
+  const handleSetAllTransports = useCallback(
+    (transport: Parameters<typeof setAllStopTransports>[0]) => {
+      setAllStopTransports(transport);
+      setTransportEditingId(null);
+    },
+    [setAllStopTransports],
+  );
+
   const handleStartReplace = useCallback((id: string) => {
     setReplacingId(id);
     setEditingId((current) => (current === id ? null : current));
+    setTransportEditingId(null);
   }, []);
 
   const handleCancelReplace = useCallback(() => {
@@ -374,6 +557,7 @@ export function useItineraryEditor(
     (id: string) => {
       removeStop(id);
       setEditingId((current) => (current === id ? null : current));
+      setTransportEditingId((current) => (current === id ? null : current));
       setReplacingId((current) => (current === id ? null : current));
       setNewStopId((current) => (current === id ? null : current));
     },
@@ -438,6 +622,7 @@ export function useItineraryEditor(
 
   const handleExportClick = useCallback(() => {
     setEditingId(null);
+    setTransportEditingId(null);
     setReplacingId(null);
     onExport();
   }, [onExport]);
@@ -445,6 +630,7 @@ export function useItineraryEditor(
   const handleLoadSample = useCallback(() => {
     loadSample();
     setEditingId(null);
+    setTransportEditingId(null);
     setReplacingId(null);
     setNewStopId(null);
   }, [loadSample]);
@@ -452,6 +638,7 @@ export function useItineraryEditor(
   const handleClear = useCallback(() => {
     clearStops();
     setEditingId(null);
+    setTransportEditingId(null);
     setReplacingId(null);
     setNewStopId(null);
     addInputElementRef.current?.querySelector<HTMLInputElement>("input")?.focus();
@@ -463,7 +650,6 @@ export function useItineraryEditor(
     theme,
     speedScale,
     showSafeZones,
-    exportResolution,
     exportFps,
     setHome,
     setStopRoundTrip,
@@ -471,9 +657,9 @@ export function useItineraryEditor(
     setPace,
     setSpeedScale,
     setShowSafeZones,
-    setExportResolution,
     setExportFps,
     editingId,
+    transportEditingId,
     replacingId,
     draggingId,
     dropTarget,
@@ -484,6 +670,10 @@ export function useItineraryEditor(
     handleCloseMonth,
     handleChangeTime,
     handleToggleRoundTrip,
+    handleToggleTransport,
+    handleCloseTransport,
+    handleChangeTransport,
+    handleSetAllTransports,
     handleStartReplace,
     handleCancelReplace,
     handleReplaceLocation,
@@ -501,6 +691,9 @@ export function useItineraryEditor(
   };
 }
 
-export function focusTrigger(anchorRef: RefObject<HTMLDivElement | null>): void {
-  anchorRef.current?.querySelector<HTMLButtonElement>("[data-month-trigger]")?.focus();
+export function focusTrigger(
+  anchorRef: RefObject<HTMLDivElement | null>,
+  selector = "[data-month-trigger]",
+): void {
+  anchorRef.current?.querySelector<HTMLButtonElement>(selector)?.focus();
 }

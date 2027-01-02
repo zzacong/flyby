@@ -36,7 +36,6 @@ export function TripTransferDialog({
   const theme = useTripStore((state) => state.theme);
   const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
-  const exportResolution = useTripStore((state) => state.exportResolution);
   const exportFps = useTripStore((state) => state.exportFps);
 
   const spec = tripSpecFromState({
@@ -46,7 +45,6 @@ export function TripTransferDialog({
     theme,
     pace,
     speedScale,
-    exportResolution,
     exportFps,
   });
   const json = tripSpecToJson(spec);
@@ -157,8 +155,8 @@ export function TripTransferDialog({
             </button>
           </div>
           <p className="mt-2 text-[12px] leading-snug font-semibold text-ink/60">
-            Opening this link loads this exact trip — home city, stops, title, look, pace, and
-            export settings — ready to export.
+            Opening this link loads this exact trip — home city, stops, travel modes, title, look,
+            pace, and export settings — ready to export.
           </p>
         </div>
 

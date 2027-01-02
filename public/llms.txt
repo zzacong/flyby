@@ -15,18 +15,19 @@ Flyby is a free browser studio at https://flyby.zzacong.com/. A trip is portable
 
 Turn my trip into a Flyby share link.
 
-Only use stops I've shared in this conversation—never pull trips from saved memory or other chats, and never invent stops. If I haven't shared my stops in this chat yet, ask me for them (plus optional month/year dates, title, and daylight/night look) before generating anything.
+Only use stops I've shared in this conversation—never pull trips from saved memory or other chats, and never invent stops. If I haven't shared my stops in this chat yet, ask me for them (plus optional month/year dates, travel mode per stop, title, and daylight/night look) before generating anything.
 
 Link format:
 https://flyby.zzacong.com/?trip=<base64url(UTF-8 JSON, no "=" padding)>
 
 Example JSON:
-{"v":1,"title":"Iberian Summer","theme":"daylight","pace":"normal","fps":30,"resolution":"1080p","stops":[{"place":"Lisbon, Portugal","month":3,"year":2026},{"place":"Tokyo, Japan"}]}
+{"v":1,"title":"Iberian Summer","theme":"daylight","pace":"normal","fps":30,"resolution":"1080p","stops":[{"place":"Lisbon, Portugal","month":3,"year":2026},{"place":"Seville, Spain","month":4,"year":2026,"transport":"car"},{"place":"Tokyo, Japan","transport":"train"}]}
 
 Rules:
-- Strict schema: only use the keys shown above (plus optional top-level "speedScale" 0.5-4 and "home"; stop fields "month", "year", and "roundTrip"). Do not add extra keys (no notes, days, lat/lng, etc.). Only "stops" (and each stop's "place") are required; all other fields are optional.
-- Values: title <= 80 chars; theme "daylight" | "night"; pace "snappy" | "normal" | "cinematic"; fps 30 | 60; resolution "1080p" | "1440p"; month 1-12; year 1900-2100.
+- Strict schema: only use the keys shown above (plus optional top-level "speedScale" 0.5-4 and "home"; stop fields "month", "year", "roundTrip", and "transport"). Do not add extra keys (no notes, days, lat/lng, etc.). Only "stops" (and each stop's "place") are required; all other fields are optional.
+- Values: title <= 80 chars; theme "daylight" | "night"; pace "snappy" | "normal" | "cinematic"; fps 30 | 60; resolution "1080p"; month 1-12; year 1900-2100; transport "plane" | "car" | "train".
 - Home city: optional top-level "home" is a place string (same format as "place"). The route starts at home; each stop's optional "roundTrip" (default true) returns to home after that stop. Set "roundTrip": false on a stop to continue straight from it to the next stop. If "home" is omitted, "roundTrip" has no effect — stops fly in list order with no return-home legs.
+- Travel mode: each stop's optional "transport" (default "plane") chooses how you arrive at that stop: "plane", "car", or "train". Omit it for plane.
 - Places: if you can fetch https://flyby.zzacong.com/places.json, look up and use the exact "id" (e.g. "city:pt:lisbon", "country:jp"). Otherwise use "City, Country" or a country name (stick to major cities or countries; unknown places are rejected).
 - Encoding: if you have a code/shell tool, base64url-encode the minified JSON with code (never by hand) and reply with only the finished https://flyby.zzacong.com/?trip=... link. If you cannot run code, reply with only the raw JSON so I can paste it into Flyby's Share / import dialog.
 
@@ -40,9 +41,9 @@ The spec is strict JSON: unknown fields are rejected, and errors are reported wi
 - `pace` (`"snappy"` | `"normal"` | `"cinematic"`, optional): defaults to `"normal"`; presets fly at 1.4×, 1×, and 0.7× speed.
 - `speedScale` (number, optional): 0.5–4, rounded to one decimal; overrides the pace preset.
 - `fps` (30 | 60, optional): defaults to 30.
-- `resolution` (`"1080p"` | `"1440p"`, optional): defaults to 1080p.
+- `resolution` (`"1080p"`, optional): exports are fixed at 1080p; `1440p` values from older links are accepted with a warning and treated as 1080p.
 - `home` (place string, optional): home city; the route starts here and returns here after each stop whose `roundTrip` is true.
-- `stops` (array, required): each item is either a place string or an object with `place` plus optional `month` (1–12), `year` (1900–2100), and `roundTrip` (boolean, default true; false continues straight from that stop without returning home).
+- `stops` (array, required): each item is either a place string or an object with `place` plus optional `month` (1–12), `year` (1900–2100), `roundTrip` (boolean, default true; false continues straight from that stop without returning home), and `transport` (`"plane"` | `"car"` | `"train"`, default `"plane"`; how you arrive at that stop).
 
 Place values may be labels like `"Lisbon, Portugal"`, unambiguous names, aliases, or ids from `places.json` like `"city:pt:lisbon"` or `"country:jp"`. Ambiguous city names must include the country; parser errors list the candidates.
 

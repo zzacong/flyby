@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import { ExportResultSheet, type ExportedVideo } from "@/components/ExportResultSheet";
 import { InAppBrowserBanner, InAppBrowserDialog } from "@/components/InAppBrowserNotice";
-import type { StudioModel } from "@/components/studio";
+import type { PreviewControl, StudioModel } from "@/components/studio";
 import { TripStudio } from "@/components/TripStudio";
 import { TripTransferDialog } from "@/components/TripTransferDialog";
 import { buildTimeline } from "@/engine/timeline";
@@ -84,6 +84,7 @@ export default function App() {
 
   const [timeSec, setTimeSec] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [previewEnabled, setPreviewEnabled] = useState(false);
   const [exportPercent, setExportPercent] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [device, setDevice] = useState<DeviceInfo>({ platform: null, inAppBrowser: null });
@@ -92,6 +93,7 @@ export default function App() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferDraft, setTransferDraft] = useState<TransferDraft>({ input: "", issues: [] });
 
+  const previewControlRef = useRef<PreviewControl | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const exportedUrlRef = useRef<string | null>(null);
@@ -124,6 +126,7 @@ export default function App() {
       exportedUrlRef.current = null;
     }
     setExportedVideo(null);
+    previewControlRef.current?.restore();
   }, []);
 
   const handleRootRef = useCallback(
@@ -172,6 +175,7 @@ export default function App() {
           }
         }
         if (cancelled) return;
+        setPreviewEnabled(true);
         revealBootContent();
       })();
 
@@ -235,7 +239,6 @@ export default function App() {
       theme,
       pace: latestPace,
       speedScale: latestSpeedScale,
-      exportResolution,
       exportFps,
     } = useTripStore.getState();
     if (abortRef.current || latestStops.length === 0) return;
@@ -250,8 +253,22 @@ export default function App() {
       setExportPercent(Math.min(100, Math.max(0, Math.round(info.progress * 100))));
     };
 
+    let deferPreviewRestore = false;
     try {
-      const { width, height } = EXPORT_RESOLUTIONS[exportResolution];
+      // Free the preview's WebGL context and Earth texture before allocating the
+      // export renderer; keeping both alive exhausts iOS Safari's memory budget.
+      previewControlRef.current?.release();
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        requestAnimationFrame(() => requestAnimationFrame(finish));
+        window.setTimeout(finish, 200);
+      });
+      const { width, height } = EXPORT_RESOLUTIONS["1080p"];
       const result = await exportTripToMp4({
         title: title.trim() || "Untitled trip",
         stops: latestStops,
@@ -267,6 +284,9 @@ export default function App() {
       });
       if (controller.signal.aborted) return;
       if (device.platform) {
+        // Keep the preview GPU-memory-free while the mobile result sheet is open;
+        // sharing or saving can briefly hold both the video blob and a loaded globe.
+        deferPreviewRestore = true;
         const url = URL.createObjectURL(result.blob);
         if (exportedUrlRef.current) URL.revokeObjectURL(exportedUrlRef.current);
         exportedUrlRef.current = url;
@@ -295,6 +315,7 @@ export default function App() {
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
+      if (!deferPreviewRestore) previewControlRef.current?.restore();
       setExportPercent(null);
     }
   }, [device.inAppBrowser, device.platform, showToast]);
@@ -357,8 +378,10 @@ export default function App() {
     activeStopIndex,
     exporting: exportPercent !== null,
     exportPercent: exportPercent ?? 0,
+    previewEnabled,
     onExport: handleExportClick,
     onCancelExport: handleCancelExport,
+    previewControlRef,
     onSelectStop: handleSelectStop,
     onOpenTransfer: handleOpenTransfer,
   };

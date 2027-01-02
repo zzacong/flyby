@@ -8,14 +8,16 @@ import {
   clampSpeedScale,
   createStopId,
   DEFAULT_TRIP_TITLE,
+  isStopTransport,
   PACE_SPEED_PRESETS,
   paceForSpeedScale,
+  stopTransport,
 } from "@/types";
 import type {
   ExportFps,
-  ExportResolution,
   LocationOption,
   PaceMode,
+  StopTransport,
   ThemeMode,
   TripStop,
 } from "@/types";
@@ -30,7 +32,6 @@ export interface TripStore {
   pace: PaceMode;
   speedScale: number;
   showSafeZones: boolean;
-  exportResolution: ExportResolution;
   exportFps: ExportFps;
   setTitle: (title: string) => void;
   setHome: (location: LocationOption | null) => void;
@@ -39,12 +40,13 @@ export interface TripStore {
   removeStop: (id: string) => void;
   reorderStops: (fromIndex: number, toIndex: number) => void;
   updateStopTime: (id: string, time: { month?: number; year?: number }) => void;
+  setStopTransport: (id: string, transport: StopTransport) => void;
+  setAllStopTransports: (transport: StopTransport) => void;
   replaceStopLocation: (id: string, location: LocationOption) => void;
   setTheme: (theme: ThemeMode) => void;
   setPace: (pace: PaceMode) => void;
   setSpeedScale: (scale: number) => void;
   setShowSafeZones: (show: boolean) => void;
-  setExportResolution: (resolution: ExportResolution) => void;
   setExportFps: (fps: ExportFps) => void;
   applyTrip: (trip: ResolvedTrip) => void;
   loadSample: () => void;
@@ -72,7 +74,7 @@ function cloneSampleStops(): TripStop[] {
 
 export const useTripStore = create<TripStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       title: DEFAULT_TRIP_TITLE,
       stops: cloneSampleStops(),
       home: null,
@@ -80,7 +82,6 @@ export const useTripStore = create<TripStore>()(
       pace: "normal",
       speedScale: 1,
       showSafeZones: false,
-      exportResolution: "1080p",
       exportFps: 30,
 
       setTitle: (title) => set({ title }),
@@ -100,6 +101,8 @@ export const useTripStore = create<TripStore>()(
         }),
 
       addStop: (location) => {
+        const previous = get().stops.at(-1);
+        const inherited = previous ? stopTransport(previous) : "plane";
         const stop: TripStop = {
           id: createStopId(),
           locationId: location.id,
@@ -112,6 +115,7 @@ export const useTripStore = create<TripStore>()(
           lng: location.lng,
           isCity: location.isCity,
         };
+        if (inherited !== "plane") stop.transport = inherited;
         set((state) => ({ stops: [...state.stops, stop] }));
         return stop;
       },
@@ -160,6 +164,36 @@ export const useTripStore = create<TripStore>()(
           }),
         })),
 
+      setStopTransport: (id, transport) =>
+        set((state) => {
+          const requested = isStopTransport(transport) ? transport : "plane";
+          const current = state.stops.find((stop) => stop.id === id);
+          if (!current || stopTransport(current) === requested) return state;
+          return {
+            stops: state.stops.map((stop) => {
+              if (stop.id !== id) return stop;
+              const next: TripStop = { ...stop };
+              if (requested === "plane") delete next.transport;
+              else next.transport = requested;
+              return next;
+            }),
+          };
+        }),
+
+      setAllStopTransports: (transport) =>
+        set((state) => {
+          const requested = isStopTransport(transport) ? transport : "plane";
+          if (state.stops.every((stop) => stopTransport(stop) === requested)) return state;
+          return {
+            stops: state.stops.map((stop) => {
+              const next: TripStop = { ...stop };
+              if (requested === "plane") delete next.transport;
+              else next.transport = requested;
+              return next;
+            }),
+          };
+        }),
+
       replaceStopLocation: (id, location) =>
         set((state) => {
           if (!state.stops.some((stop) => stop.id === id)) return state;
@@ -191,13 +225,12 @@ export const useTripStore = create<TripStore>()(
         set((state) => ({ speedScale: next, pace: matched ?? state.pace }));
       },
       setShowSafeZones: (showSafeZones) => set({ showSafeZones }),
-      setExportResolution: (exportResolution) => set({ exportResolution }),
       setExportFps: (exportFps) => set({ exportFps }),
 
       applyTrip: (trip) =>
         set({
           title: trip.title,
-          stops: trip.stops.map(({ location, month, year, roundTrip, label }) => {
+          stops: trip.stops.map(({ location, month, year, roundTrip, transport, label }) => {
             const stop: TripStop = {
               id: createStopId(),
               locationId: location.id,
@@ -213,13 +246,13 @@ export const useTripStore = create<TripStore>()(
             if (month !== undefined) stop.month = month;
             if (year !== undefined) stop.year = year;
             if (roundTrip === false) stop.roundTrip = false;
+            if (transport !== undefined && transport !== "plane") stop.transport = transport;
             return stop;
           }),
           home: trip.home ? tripStopFromLocation(trip.home) : null,
           theme: trip.theme,
           pace: trip.pace,
           speedScale: trip.speedScale,
-          exportResolution: trip.exportResolution,
           exportFps: trip.exportFps,
         }),
 
@@ -245,7 +278,6 @@ export const useTripStore = create<TripStore>()(
         theme: state.theme,
         pace: state.pace,
         speedScale: state.speedScale,
-        exportResolution: state.exportResolution,
         exportFps: state.exportFps,
       }),
     },

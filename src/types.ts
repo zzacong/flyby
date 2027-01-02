@@ -2,14 +2,13 @@ export type ThemeMode = "daylight" | "night";
 
 export type PaceMode = "snappy" | "normal" | "cinematic";
 
-export type ExportResolution = "1080p" | "1440p";
+export type ExportResolution = "1080p";
 export type ExportFps = 30 | 60;
 
 export const EXPORT_RESOLUTIONS: Readonly<
   Record<ExportResolution, { width: number; height: number; label: string }>
 > = {
   "1080p": { width: 1080, height: 1920, label: "1080p" },
-  "1440p": { width: 1440, height: 2560, label: "1440p" },
 };
 
 export const EXPORT_FPS_OPTIONS: readonly ExportFps[] = [30, 60];
@@ -70,6 +69,12 @@ export function createStopId(): string {
   return `stop-${Date.now().toString(36)}-${stopIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export type StopTransport = "plane" | "car" | "train";
+
+export function isStopTransport(value: unknown): value is StopTransport {
+  return value === "plane" || value === "car" || value === "train";
+}
+
 export interface TripStop {
   id: string;
   /** Backing entry in the bundled location dataset; optional for trips stored before it existed. */
@@ -88,6 +93,12 @@ export interface TripStop {
   year?: number;
   /** Per-destination toggle; omitted means true (return home after this stop). */
   roundTrip?: boolean;
+  /** Travel mode shown on the globe; omitted means "plane". */
+  transport?: StopTransport;
+}
+
+export function stopTransport(stop: Pick<TripStop, "transport">): StopTransport {
+  return isStopTransport(stop.transport) ? stop.transport : "plane";
 }
 
 const MONTH_NAMES = [

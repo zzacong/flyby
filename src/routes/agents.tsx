@@ -42,7 +42,7 @@ const SPEC_ROWS: readonly { field: string; type: string; notes: string }[] = [
     notes: "Optional 0.5–4. Rounds to one decimal and overrides the pace preset.",
   },
   { field: "fps", type: "30 | 60", notes: "Defaults to 30." },
-  { field: "resolution", type: '"1080p" | "1440p"', notes: "Defaults to 1080p." },
+  { field: "resolution", type: '"1080p"', notes: "Optional; exports are fixed at 1080p." },
   {
     field: "home",
     type: "string",
@@ -53,7 +53,7 @@ const SPEC_ROWS: readonly { field: string; type: string; notes: string }[] = [
     field: "stops",
     type: "array",
     notes:
-      'Required. Each item is a place string or {"place", "month"?, "year"?, "roundTrip"?}. month is 1–12, year is 1900–2100, roundTrip defaults to true (set false to continue straight to the next stop without returning home).',
+      'Required. Each item is a place string or {"place", "month"?, "year"?, "roundTrip"?, "transport"?}. month is 1–12, year is 1900–2100, roundTrip defaults to true (set false to continue straight to the next stop without returning home), and transport is "plane", "car", or "train" (default "plane").',
   },
 ];
 
@@ -71,7 +71,7 @@ const STEPS: readonly { n: string; title: string; body: string }[] = [
   {
     n: "03",
     title: "Open it in Flyby",
-    body: "The studio loads the whole trip — stops, title, look, pace, and export settings — ready to preview and export.",
+    body: "The studio loads the whole trip — stops, travel modes, title, look, pace, and export settings — ready to preview and export.",
   },
 ];
 

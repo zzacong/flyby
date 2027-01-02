@@ -2,9 +2,24 @@ import * as THREE from "three";
 import { feature } from "topojson-client";
 import worldCountries from "world-atlas/countries-50m.json";
 
-import type { ThemeMode, TimelineFrameState, TripStop } from "@/types";
+import { detectDeviceInfo } from "@/lib/exportDelivery";
+import {
+  stopTransport,
+  type StopTransport,
+  type ThemeMode,
+  type TimelineFrameState,
+  type TripStop,
+} from "@/types";
 
-import { haversineDistanceKm, latLngToVec3, slerpLatLng } from "./timeline";
+import {
+  haversineDistanceKm,
+  latLngToVec3,
+  peakAltitudeForLeg,
+  peakCameraDistanceForLeg,
+  SHORT_LEG_CAMERA_DISTANCE,
+  slerpLatLng,
+  STOP_CAMERA_DISTANCE,
+} from "./timeline";
 
 export interface ProjectedPoint {
   x: number;
@@ -16,29 +31,36 @@ export interface ProjectedPoint {
 
 const DEG2RAD = Math.PI / 180;
 const CAMERA_FOV_DEG = 74;
-const CAMERA_NEAR = 0.05;
+const CAMERA_NEAR = 0.01;
 const CAMERA_FAR = 300;
+const EARTH_SPHERE_WIDTH_SEGMENTS = 256;
+const EARTH_SPHERE_HEIGHT_SEGMENTS = 128;
 
 const HIGHLIGHT_RADIUS = 1.0018;
 const ATMOSPHERE_RADIUS = 1.032;
 const HAZE_RADIUS = 1.065;
-const SHADOW_RADIUS = 1.0032;
 const RIPPLE_RADIUS = 1.0105;
 const PIN_SPRITE_RADIUS = 1.011;
 const PIN_CORE_RADIUS = 1.01;
+// World size per unit of camera-to-vehicle depth keeps the sprite's screen footprint constant.
+const VEHICLE_ICON_APPARENT_SCALE = 0.075;
+const VEHICLE_DEPTH_FLOOR = 0.06;
+const VEHICLE_ICON_ANCHOR_OFFSET = 0.34;
+const VEHICLE_ICON_MIN_SCALE = 0.0022;
+const VEHICLE_ICON_MAX_SCALE = 0.16;
+const PLANE_MIN_SCALE = 0.0016;
 
 const ARC_BASE_LIFT = 0.0015;
 const ARC_CORE_RADIUS = 0.0022;
 const ARC_GLOW_RADIUS = 0.0048;
 const ARC_HALO_RADIUS = 0.0098;
+const ARC_TUBE_SCALE_MIN = 0.06;
 const ARC_SAMPLES = 80;
 const ARC_TUBULAR_SEGMENTS = 140;
 const ARC_LENGTH_SAMPLES = 160;
 
-// Mirrors timeline.ts so the tube passes exactly through the plane's altitude.
-const LEG_ALTITUDE_BASE = 0.04;
-const LEG_ALTITUDE_EXTRA = 0.11;
-const LEG_ALTITUDE_REFERENCE_KM = 12_000;
+const PIN_DEPTH_SCALE_MIN = 0.04;
+const STOP_DEPTH = STOP_CAMERA_DISTANCE - 1;
 
 // World-length per unit of camera distance, tuned for ~73px at 1080×1920.
 const PLANE_APPARENT_SCALE = 0.053;
@@ -51,16 +73,54 @@ const HIGHLIGHT_PREVIEW_MAX_WIDTH = 600;
 const HIGHLIGHT_LINE_WIDTH = 2.2;
 const HIGHLIGHT_GLOW_WIDTH_MULTIPLIER = 2.6;
 
-const TEXTURE_URLS = {
-  day: "/textures/earth-day.jpg",
-  night: "/textures/earth-night.jpg",
-  topology: "/textures/earth-topology.png",
-} as const;
+export type EarthTextureQuality = "loading" | "low" | "sharp";
 
-const EARTH_TEXTURE_URLS: Record<ThemeMode, string> = {
-  daylight: TEXTURE_URLS.day,
-  night: TEXTURE_URLS.night,
+export interface EarthTextureStatus {
+  quality: EarthTextureQuality;
+  pendingSharp: boolean;
+}
+
+interface EarthTextureSource {
+  url: string;
+  width: number;
+  height: number;
+}
+
+interface EarthThemeTextureSet {
+  low: EarthTextureSource;
+  previewSharp: readonly EarthTextureSource[];
+  exportSharp: readonly EarthTextureSource[];
+}
+
+// Preview starts from the 2K map and upgrades to the sharpest tier the GPU can hold.
+// Exports request the 8K tier directly instead of starting low.
+const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = {
+  daylight: {
+    low: { url: "/textures/earth-day-2k.webp", width: 2048, height: 1024 },
+    previewSharp: [
+      { url: "/textures/earth-day-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
+    ],
+    exportSharp: [
+      { url: "/textures/earth-day-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
+    ],
+  },
+  night: {
+    low: { url: "/textures/earth-night-2k.webp", width: 2048, height: 1024 },
+    previewSharp: [
+      { url: "/textures/earth-night-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-night-4k.webp", width: 4096, height: 2048 },
+    ],
+    exportSharp: [
+      { url: "/textures/earth-night-8k.webp", width: 8192, height: 4096 },
+      { url: "/textures/earth-night-4k.webp", width: 4096, height: 2048 },
+    ],
+  },
 };
+
+const EARTH_TEXTURE_LOAD_ATTEMPTS = 3;
+const EARTH_TEXTURE_RETRY_DELAY_MS = 300;
 
 // ── Small math helpers ──────────────────────────────────────────────────────
 
@@ -76,9 +136,9 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function legPeakAltitude(distanceKm: number): number {
-  const scaled = Math.sqrt(clamp(distanceKm / LEG_ALTITUDE_REFERENCE_KM, 0, 1));
-  return LEG_ALTITUDE_BASE + LEG_ALTITUDE_EXTRA * scaled;
+function arcTubeScaleForCameraDistance(cameraDistance: number): number {
+  if (!Number.isFinite(cameraDistance)) return 1;
+  return clamp((cameraDistance - 1) / STOP_DEPTH, ARC_TUBE_SCALE_MIN, 1);
 }
 
 function sampleArcPoint(
@@ -174,7 +234,7 @@ function normalizeIsoNumeric(value: string | number | null | undefined): string 
   return raw.padStart(3, "0");
 }
 
-function getCountryFeatures(): readonly CountryFeature[] {
+function getCountryFeatures(): CountryFeature[] {
   if (!countryFeatures) {
     const features: CountryFeature[] = [];
     const map = new Map<string, CountryFeature>();
@@ -200,6 +260,227 @@ function getCountryFeature(isoNumeric: string): CountryFeature | undefined {
   getCountryFeatures();
   const key = normalizeIsoNumeric(isoNumeric);
   return key && countryLookup ? countryLookup.get(key) : undefined;
+}
+
+// ── Close-up vector map detail (10m Natural Earth land + borders) ───────────
+
+const LOCAL_DETAIL_CANVAS_SIZE = 3072;
+const LOCAL_DETAIL_SPAN_DEG = 12;
+const LOCAL_DETAIL_HALF_SPAN_DEG = LOCAL_DETAIL_SPAN_DEG / 2;
+// The 12° vector tile only covers the viewport until the camera pulls back
+// past ~1.15 Earth radii, so it fades out while the wide-range map sharpening
+// and highlight fade continue smoothly over the whole zoom range.
+const LOCAL_DETAIL_FADE_START = SHORT_LEG_CAMERA_DISTANCE + 0.05;
+const LOCAL_DETAIL_FADE_END = SHORT_LEG_CAMERA_DISTANCE + 0.11;
+
+interface DetailRing {
+  points: number[][];
+  minLng: number;
+  minLat: number;
+  maxLng: number;
+  maxLat: number;
+}
+
+interface DetailPolygon {
+  rings: DetailRing[];
+  minLng: number;
+  minLat: number;
+  maxLng: number;
+  maxLat: number;
+}
+
+let localDetailPolygons: DetailPolygon[] | null = null;
+let localDetailPromise: Promise<void> | null = null;
+let fallbackDetailPolygons: DetailPolygon[] | null = null;
+
+function toDetailPolygons(collection: CountryFeatureCollection): DetailPolygon[] {
+  const polygons: DetailPolygon[] = [];
+  for (const country of collection.features) {
+    const geometry = country.geometry;
+    if (!geometry) continue;
+    const polygonCoordinates =
+      geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+    for (const polygonCoordinatesRings of polygonCoordinates) {
+      const rings: DetailRing[] = [];
+      let minLng = Infinity;
+      let minLat = Infinity;
+      let maxLng = -Infinity;
+      let maxLat = -Infinity;
+      for (const ringPoints of polygonCoordinatesRings) {
+        if (!Array.isArray(ringPoints) || ringPoints.length < 3) continue;
+        let rMinLng = Infinity;
+        let rMinLat = Infinity;
+        let rMaxLng = -Infinity;
+        let rMaxLat = -Infinity;
+        const points: number[][] = [];
+        for (const point of ringPoints) {
+          const lng = point[0];
+          const lat = point[1];
+          if (
+            lng === undefined ||
+            lat === undefined ||
+            !Number.isFinite(lng) ||
+            !Number.isFinite(lat)
+          ) {
+            continue;
+          }
+          points.push([lng, lat]);
+          if (lng < rMinLng) rMinLng = lng;
+          if (lng > rMaxLng) rMaxLng = lng;
+          if (lat < rMinLat) rMinLat = lat;
+          if (lat > rMaxLat) rMaxLat = lat;
+        }
+        if (points.length < 3) continue;
+        rings.push({ points, minLng: rMinLng, minLat: rMinLat, maxLng: rMaxLng, maxLat: rMaxLat });
+        if (rMinLng < minLng) minLng = rMinLng;
+        if (rMaxLng > maxLng) maxLng = rMaxLng;
+        if (rMinLat < minLat) minLat = rMinLat;
+        if (rMaxLat > maxLat) maxLat = rMaxLat;
+      }
+      if (rings.length === 0) continue;
+      polygons.push({ rings, minLng, minLat, maxLng, maxLat });
+    }
+  }
+  return polygons;
+}
+
+function loadLocalDetailPolygons(): Promise<void> {
+  if (!localDetailPromise) {
+    localDetailPromise = import("world-atlas/countries-10m.json")
+      .then((module) => {
+        const topology = module.default as unknown as TopologyArgument;
+        const countries = feature(
+          topology,
+          topology.objects.countries as TopologyObjectArgument,
+        ) as unknown as CountryFeatureCollection;
+        localDetailPolygons = toDetailPolygons(countries);
+      })
+      .catch((error: unknown) => {
+        console.warn("Flyby: close-up vector map detail unavailable.", error);
+        localDetailPolygons = [];
+      });
+  }
+  return localDetailPromise;
+}
+
+function getLocalDetailPolygons(): DetailPolygon[] | null {
+  return localDetailPolygons && localDetailPolygons.length > 0 ? localDetailPolygons : null;
+}
+
+// The 50m countries are already in the main bundle for highlights and land
+// masks, so preview close-ups can render crisp vector coastlines immediately
+// while the detailed 10m tile downloads in the background; exports await it.
+function getFallbackDetailPolygons(): DetailPolygon[] {
+  if (!fallbackDetailPolygons) {
+    fallbackDetailPolygons = toDetailPolygons({
+      type: "FeatureCollection",
+      features: getCountryFeatures(),
+    });
+  }
+  return fallbackDetailPolygons;
+}
+
+function traceDetailRing(
+  ctx: CanvasRenderingContext2D,
+  ring: DetailRing,
+  minLng: number,
+  maxLat: number,
+  size: number,
+  spanLng: number,
+  spanLat: number,
+  centerLng: number,
+): void {
+  let previousLng = centerLng;
+  let started = false;
+  for (const point of ring.points) {
+    const rawLng = point[0];
+    const lat = point[1];
+    if (rawLng === undefined || lat === undefined) continue;
+    let lng = rawLng;
+    if (!started) {
+      lng = centerLng + ((((rawLng - centerLng + 180) % 360) + 360) % 360) - 180;
+    } else {
+      while (lng - previousLng > 180) lng -= 360;
+      while (lng - previousLng < -180) lng += 360;
+    }
+    previousLng = lng;
+    const x = ((lng - minLng) / spanLng) * size;
+    const y = ((maxLat - lat) / spanLat) * size;
+    if (!started) {
+      ctx.moveTo(x, y);
+      started = true;
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  if (started) ctx.closePath();
+}
+
+function drawLocalDetailCanvas(
+  canvas: HTMLCanvasElement,
+  centerLng: number,
+  centerLat: number,
+): boolean {
+  const size = canvas.width;
+  const minLng = centerLng - LOCAL_DETAIL_HALF_SPAN_DEG;
+  const minLat = centerLat - LOCAL_DETAIL_HALF_SPAN_DEG;
+  const maxLat = centerLat + LOCAL_DETAIL_HALF_SPAN_DEG;
+  if (minLng < -180 || minLng + LOCAL_DETAIL_SPAN_DEG > 180) return false;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  const polygons = getLocalDetailPolygons() ?? getFallbackDetailPolygons();
+
+  const margin = 0.25;
+  const visible = polygons.filter(
+    (polygon) =>
+      polygon.maxLng >= minLng - margin &&
+      polygon.minLng <= minLng + LOCAL_DETAIL_SPAN_DEG + margin &&
+      polygon.maxLat >= minLat - margin &&
+      polygon.minLat <= maxLat + margin,
+  );
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = "rgb(255, 0, 0)";
+  ctx.beginPath();
+  for (const polygon of visible) {
+    for (const ring of polygon.rings) {
+      traceDetailRing(
+        ctx,
+        ring,
+        minLng,
+        maxLat,
+        size,
+        LOCAL_DETAIL_SPAN_DEG,
+        LOCAL_DETAIL_SPAN_DEG,
+        centerLng,
+      );
+    }
+  }
+  ctx.fill("evenodd");
+
+  // Add borders in the green channel so land coverage (red) stays intact.
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = "rgb(0, 255, 0)";
+  ctx.lineWidth = Math.max(1.4, size / 1100);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const polygon of visible) {
+    for (const ring of polygon.rings) {
+      traceDetailRing(
+        ctx,
+        ring,
+        minLng,
+        maxLat,
+        size,
+        LOCAL_DETAIL_SPAN_DEG,
+        LOCAL_DETAIL_SPAN_DEG,
+        centerLng,
+      );
+    }
+  }
+  ctx.stroke();
+  ctx.globalCompositeOperation = "source-over";
+  return true;
 }
 
 // ── Theme palette ───────────────────────────────────────────────────────────
@@ -685,8 +966,52 @@ float earthOceanMask(vec3 color) {
 }
 `;
 
+// Seamless object-space micro-detail that fades in at close zoom, where the
+// global equirectangular map is magnified far beyond its native texel size.
+const EARTH_DETAIL_GLSL = /* glsl */ `
+float earthHash(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+float earthNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float n000 = earthHash(i);
+  float n100 = earthHash(i + vec3(1.0, 0.0, 0.0));
+  float n010 = earthHash(i + vec3(0.0, 1.0, 0.0));
+  float n110 = earthHash(i + vec3(1.0, 1.0, 0.0));
+  float n001 = earthHash(i + vec3(0.0, 0.0, 1.0));
+  float n101 = earthHash(i + vec3(1.0, 0.0, 1.0));
+  float n011 = earthHash(i + vec3(0.0, 1.0, 1.0));
+  float n111 = earthHash(i + vec3(1.0, 1.0, 1.0));
+  float nx00 = mix(n000, n100, f.x);
+  float nx10 = mix(n010, n110, f.x);
+  float nx01 = mix(n001, n101, f.x);
+  float nx11 = mix(n011, n111, f.x);
+  float nxy0 = mix(nx00, nx10, f.y);
+  float nxy1 = mix(nx01, nx11, f.y);
+  return mix(nxy0, nxy1, f.z);
+}
+
+float earthDetailNoise(vec3 dir) {
+  float detail = earthNoise(dir * 900.0) * 0.42;
+  detail += earthNoise(dir * 2300.0 + 17.0) * 0.30;
+  detail += earthNoise(dir * 5600.0 + 43.0) * 0.20;
+  detail += earthNoise(dir * 12500.0 + 71.0) * 0.08;
+  return detail;
+}
+`;
+
 const DAY_EARTH_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uDayMap;
+uniform sampler2D uLocalMap;
+uniform vec4 uLocalBounds;
+uniform float uDetailAmount;
+uniform float uLocalAmount;
+uniform vec2 uDetailTexel;
 uniform vec3 uSunColor;
 uniform float uSunIntensity;
 uniform vec3 uAmbientColor;
@@ -704,24 +1029,62 @@ varying vec3 vWorldNormal;
 varying vec3 vWorldPosition;
 
 ${EARTH_OCEAN_MASK_GLSL}
+${EARTH_DETAIL_GLSL}
 
 void main() {
   vec3 day = texture2D(uDayMap, vUv).rgb;
+  float detailAmount = clamp(uDetailAmount, 0.0, 1.0);
+  float localAmount = clamp(uLocalAmount, 0.0, 1.0);
+  if (detailAmount > 0.001) {
+    vec2 texel = uDetailTexel * 1.4;
+    vec3 blur = texture2D(uDayMap, vUv + vec2(texel.x, 0.0)).rgb;
+    blur += texture2D(uDayMap, vUv - vec2(texel.x, 0.0)).rgb;
+    blur += texture2D(uDayMap, vUv + vec2(0.0, texel.y)).rgb;
+    blur += texture2D(uDayMap, vUv - vec2(0.0, texel.y)).rgb;
+    day = max(day + (day - blur * 0.25) * (1.15 * detailAmount), 0.0);
+  }
   float luma = max(dot(day, LUMA_WEIGHTS), 1e-4);
   float ocean = earthOceanMask(day);
+  float grain = 0.0;
+  float localBorder = 0.0;
+  if (detailAmount > 0.001) {
+    vec3 surfaceDir = normalize(vWorldPosition);
+    grain = earthDetailNoise(surfaceDir) - 0.5;
+    if (localAmount > 0.001 && uLocalBounds.z > 0.0) {
+      float lat = degrees(asin(clamp(surfaceDir.y, -1.0, 1.0)));
+      float lng = mod(degrees(atan(surfaceDir.z, -surfaceDir.x)) - 180.0 + 540.0, 360.0) - 180.0;
+      vec2 localUv = vec2(
+        (lng - uLocalBounds.x) / uLocalBounds.z,
+        (lat - uLocalBounds.y) / uLocalBounds.w
+      );
+      if (all(greaterThanEqual(localUv, vec2(0.0))) && all(lessThanEqual(localUv, vec2(1.0)))) {
+        vec3 local = texture2D(uLocalMap, localUv).rgb;
+        float edge = smoothstep(
+          0.0,
+          0.03,
+          min(min(localUv.x, 1.0 - localUv.x), min(localUv.y, 1.0 - localUv.y))
+        );
+        float localWeight = localAmount * edge;
+        ocean = mix(ocean, 1.0 - max(local.r, local.g), localWeight);
+        localBorder = local.g * localWeight;
+      }
+    }
+  }
 
   // Land: lift saturation and exposure so continents read sunlit and verdant.
   vec3 land = mix(vec3(luma), day, 1.32) * 1.55;
   land = mix(land, vec3(1.1), smoothstep(0.55, 0.9, luma) * 0.35);
+  land *= 1.0 + grain * (0.85 * detailAmount);
   land = clamp(land, 0.0, 1.2);
 
   // Ocean: rebuild the near-black Blue Marble water as vivid sapphire, using
   // the texture's own bathymetry to vary deep basins and shallow ridges.
   float bathymetry = pow(smoothstep(0.0012, 0.055, luma), 0.65);
   vec3 sea = mix(uOceanDeep, uOceanShallow, bathymetry);
-  sea *= 0.9 + 0.18 * smoothstep(0.001, 0.03, luma);
+  sea *= (0.9 + 0.18 * smoothstep(0.001, 0.03, luma)) * (1.0 + grain * (0.3 * detailAmount));
 
   vec3 albedo = mix(land, sea, ocean);
+  albedo = mix(albedo, vec3(1.0, 0.94, 0.8), localBorder * 0.3);
 
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPosition);
@@ -745,6 +1108,11 @@ void main() {
 const NIGHT_EARTH_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uNightMap;
 uniform sampler2D uLandMask;
+uniform sampler2D uLocalMap;
+uniform vec4 uLocalBounds;
+uniform float uDetailAmount;
+uniform float uLocalAmount;
+uniform vec2 uDetailTexel;
 uniform vec3 uSunDirection;
 uniform vec3 uOceanDeep;
 uniform vec3 uOceanShallow;
@@ -760,24 +1128,55 @@ varying vec3 vWorldNormal;
 varying vec3 vWorldPosition;
 
 ${EARTH_OCEAN_MASK_GLSL}
+${EARTH_DETAIL_GLSL}
 
 void main() {
   vec3 night = texture2D(uNightMap, vUv).rgb;
+  float detailAmount = clamp(uDetailAmount, 0.0, 1.0);
+  float localAmount = clamp(uLocalAmount, 0.0, 1.0);
   float nightLuma = max(dot(night, LUMA_WEIGHTS), 1e-4);
+  float grain = 0.0;
+  float localBorder = 0.0;
   // Black Marble's unlit land is as blue as its water, so classify using the
   // country-polygon land mask while keeping bathymetry from the texture.
-  float landMask = texture2D(uLandMask, vUv).r;
+  float rawLandMask = texture2D(uLandMask, vUv).r;
+  float crispLandMask = smoothstep(0.35, 0.65, rawLandMask);
+  float landMask = mix(rawLandMask, crispLandMask, detailAmount);
   float ocean = 1.0 - landMask;
+  if (detailAmount > 0.001) {
+    vec3 surfaceDir = normalize(vWorldPosition);
+    grain = earthDetailNoise(surfaceDir) - 0.5;
+    if (localAmount > 0.001 && uLocalBounds.z > 0.0) {
+      float lat = degrees(asin(clamp(surfaceDir.y, -1.0, 1.0)));
+      float lng = mod(degrees(atan(surfaceDir.z, -surfaceDir.x)) - 180.0 + 540.0, 360.0) - 180.0;
+      vec2 localUv = vec2(
+        (lng - uLocalBounds.x) / uLocalBounds.z,
+        (lat - uLocalBounds.y) / uLocalBounds.w
+      );
+      if (all(greaterThanEqual(localUv, vec2(0.0))) && all(lessThanEqual(localUv, vec2(1.0)))) {
+        vec3 local = texture2D(uLocalMap, localUv).rgb;
+        float edge = smoothstep(
+          0.0,
+          0.03,
+          min(min(localUv.x, 1.0 - localUv.x), min(localUv.y, 1.0 - localUv.y))
+        );
+        float localWeight = localAmount * edge;
+        ocean = mix(ocean, 1.0 - max(local.r, local.g), localWeight);
+        localBorder = local.g * localWeight;
+      }
+    }
+  }
 
   // Deep midnight navy-teal oceans with bathymetry streaks from the night map.
   float bathymetry = pow(smoothstep(0.0012, 0.055, nightLuma), 0.65);
   vec3 sea = mix(uOceanDeep, uOceanShallow, bathymetry);
-  sea *= 0.9 + 0.2 * smoothstep(0.001, 0.03, nightLuma);
+  sea *= (0.9 + 0.2 * smoothstep(0.001, 0.03, nightLuma)) * (1.0 + grain * (0.1 * detailAmount));
 
   // Unvisited continents stay a touch lighter than the midnight ocean.
   float terrain = smoothstep(0.0, 0.09, nightLuma);
   vec3 land = mix(uLandLow, uLandHigh, terrain);
   land += (night - vec3(nightLuma)) * 0.18;
+  land *= 1.0 + grain * (0.14 * detailAmount);
 
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPosition);
@@ -787,12 +1186,18 @@ void main() {
   float directional = 0.72 + 0.36 * clamp(dot(N, L) * 0.78 + 0.36, 0.0, 1.0);
 
   vec3 base = mix(land, sea, ocean);
+  base = mix(base, vec3(0.45, 0.58, 0.82), localBorder * 0.26);
   vec3 color = base * volume * directional;
 
   // City lights: Black Marble is blue-tinted everywhere, so isolate warm
   // neutral/bright pixels (red and green outrunning blue) and boost to gold.
   float citySignal = max(0.0, night.r - night.b * 0.45 + (night.g - night.b) * 0.25);
   float cityIntensity = pow(clamp(citySignal * 20.0, 0.0, 1.0), 1.15);
+  // Close-ups magnify dense metro clusters; keep only their bright cores so
+  // the map reads as city lights instead of a washed-out white landmass.
+  float closeCityIntensity =
+    smoothstep(0.55, 0.85, citySignal) * smoothstep(0.08, 0.28, nightLuma) * 0.45;
+  cityIntensity = mix(cityIntensity, closeCityIntensity, detailAmount);
   vec3 cityLight = mix(uCityColor, uCityCore, pow(cityIntensity, 2.0));
   color += cityLight * cityIntensity * (0.7 + 0.3 * volume) * (0.78 + 0.22 * directional);
 
@@ -854,6 +1259,7 @@ const INCOMING_HIGHLIGHT_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec3 uOrigin;
 uniform float uProgress;
+uniform float uOpacity;
 varying vec2 vUv;
 varying vec3 vUnitPos;
 void main() {
@@ -870,7 +1276,7 @@ void main() {
     * (1.0 - smoothstep(0.75, 1.0, uProgress))
     * smoothstep(0.0, 0.15, uProgress);
   vec3 color = tex.rgb + vec3(1.0, 0.94, 0.82) * (crest * 0.32);
-  gl_FragColor = vec4(color, tex.a * mask);
+  gl_FragColor = vec4(color, tex.a * mask * uOpacity);
   #include <colorspace_fragment>
 }
 `;
@@ -882,11 +1288,17 @@ interface IncomingHighlightUniforms {
   uMap: THREE.IUniform<THREE.Texture>;
   uOrigin: THREE.IUniform<THREE.Vector3>;
   uProgress: THREE.IUniform<number>;
+  uOpacity: THREE.IUniform<number>;
 }
 
 interface DayEarthUniforms {
   [uniform: string]: THREE.IUniform;
   uDayMap: THREE.IUniform<THREE.Texture | null>;
+  uLocalMap: THREE.IUniform<THREE.Texture>;
+  uLocalBounds: THREE.IUniform<THREE.Vector4>;
+  uDetailAmount: THREE.IUniform<number>;
+  uLocalAmount: THREE.IUniform<number>;
+  uDetailTexel: THREE.IUniform<THREE.Vector2>;
   uSunColor: THREE.IUniform<THREE.Color>;
   uSunIntensity: THREE.IUniform<number>;
   uAmbientColor: THREE.IUniform<THREE.Color>;
@@ -904,6 +1316,11 @@ interface NightEarthUniforms {
   [uniform: string]: THREE.IUniform;
   uNightMap: THREE.IUniform<THREE.Texture | null>;
   uLandMask: THREE.IUniform<THREE.Texture>;
+  uLocalMap: THREE.IUniform<THREE.Texture>;
+  uLocalBounds: THREE.IUniform<THREE.Vector4>;
+  uDetailAmount: THREE.IUniform<number>;
+  uLocalAmount: THREE.IUniform<number>;
+  uDetailTexel: THREE.IUniform<THREE.Vector2>;
   uSunDirection: THREE.IUniform<THREE.Vector3>;
   uOceanDeep: THREE.IUniform<THREE.Color>;
   uOceanShallow: THREE.IUniform<THREE.Color>;
@@ -937,13 +1354,18 @@ interface SkyRig {
   starPixelRatio: { value: number };
 }
 
+interface ScaledTube {
+  geometry: THREE.TubeGeometry;
+}
+
 interface LegRig {
   group: THREE.Group;
-  geometries: THREE.TubeGeometry[];
+  tubes: ScaledTube[];
   arcFractions: number[];
 }
 
 interface PinRig {
+  up: THREE.Vector3;
   sprite: THREE.Sprite;
   core: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 }
@@ -970,6 +1392,203 @@ function createPinGlowTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+const VEHICLE_ICON_INK = "#06101f";
+const VEHICLE_ICON_DETAIL = "#12203c";
+const VEHICLE_ICON_WHITE = "#f8fafc";
+const VEHICLE_ICON_HUB = "#cbd5e1";
+const VEHICLE_ICON_OUTLINE = 18;
+
+// Mirrors the airliner's white body over a dark underlay silhouette, but as a flat sprite.
+function paintVehicleSilhouette(ctx: CanvasRenderingContext2D, tracePath: () => void): void {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = VEHICLE_ICON_INK;
+  ctx.lineWidth = VEHICLE_ICON_OUTLINE;
+  tracePath();
+  ctx.stroke();
+  ctx.fillStyle = VEHICLE_ICON_INK;
+  ctx.fill();
+  tracePath();
+  ctx.fillStyle = VEHICLE_ICON_WHITE;
+  ctx.fill();
+  ctx.restore();
+}
+
+function traceCarBody(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(30, 158);
+  ctx.lineTo(28, 138);
+  ctx.quadraticCurveTo(28, 126, 44, 122);
+  ctx.lineTo(66, 118);
+  ctx.lineTo(84, 88);
+  ctx.quadraticCurveTo(90, 78, 104, 78);
+  ctx.lineTo(154, 78);
+  ctx.quadraticCurveTo(168, 78, 176, 88);
+  ctx.lineTo(198, 118);
+  ctx.lineTo(220, 124);
+  ctx.quadraticCurveTo(238, 128, 238, 144);
+  ctx.lineTo(238, 154);
+  ctx.quadraticCurveTo(238, 162, 230, 162);
+  ctx.lineTo(38, 162);
+  ctx.quadraticCurveTo(30, 162, 30, 158);
+  ctx.closePath();
+}
+
+function drawCarIcon(ctx: CanvasRenderingContext2D): void {
+  paintVehicleSilhouette(ctx, () => traceCarBody(ctx));
+
+  for (const x of [74, 190]) {
+    ctx.beginPath();
+    ctx.arc(x, 166, 23, 0, Math.PI * 2);
+    ctx.fillStyle = VEHICLE_ICON_INK;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, 166, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = VEHICLE_ICON_HUB;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, 166, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = VEHICLE_ICON_INK;
+    ctx.fill();
+  }
+
+  traceCarBody(ctx);
+  ctx.fillStyle = VEHICLE_ICON_WHITE;
+  ctx.fill();
+
+  ctx.save();
+  ctx.fillStyle = VEHICLE_ICON_DETAIL;
+  ctx.strokeStyle = VEHICLE_ICON_DETAIL;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+
+  ctx.beginPath();
+  ctx.moveTo(89, 115);
+  ctx.lineTo(102, 90);
+  ctx.quadraticCurveTo(104, 87, 108, 87);
+  ctx.lineTo(122, 87);
+  ctx.lineTo(122, 115);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(132, 87);
+  ctx.lineTo(153, 87);
+  ctx.quadraticCurveTo(160, 87, 164, 94);
+  ctx.lineTo(179, 115);
+  ctx.lineTo(132, 115);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(128, 122);
+  ctx.lineTo(128, 156);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function traceTrainBody(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(22, 160);
+  ctx.lineTo(20, 108);
+  ctx.quadraticCurveTo(20, 96, 36, 94);
+  ctx.lineTo(166, 82);
+  ctx.quadraticCurveTo(186, 80, 202, 92);
+  ctx.lineTo(234, 126);
+  ctx.quadraticCurveTo(244, 136, 242, 150);
+  ctx.quadraticCurveTo(241, 160, 230, 160);
+  ctx.lineTo(30, 160);
+  ctx.quadraticCurveTo(22, 160, 22, 152);
+  ctx.closePath();
+}
+
+function drawTrainIcon(ctx: CanvasRenderingContext2D): void {
+  paintVehicleSilhouette(ctx, () => traceTrainBody(ctx));
+
+  for (const x of [48, 146]) {
+    roundedRectPath(ctx, x, 154, 66, 26, 9);
+    ctx.fillStyle = VEHICLE_ICON_INK;
+    ctx.fill();
+    for (const hubX of [x + 18, x + 48]) {
+      ctx.beginPath();
+      ctx.arc(hubX, 168, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = VEHICLE_ICON_HUB;
+      ctx.fill();
+    }
+  }
+
+  traceTrainBody(ctx);
+  ctx.fillStyle = VEHICLE_ICON_WHITE;
+  ctx.fill();
+
+  ctx.save();
+  ctx.fillStyle = VEHICLE_ICON_DETAIL;
+  ctx.strokeStyle = VEHICLE_ICON_DETAIL;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+
+  for (const x of [42, 74, 106, 138]) {
+    roundedRectPath(ctx, x, 104, 24, 20, 5);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(182, 124);
+  ctx.lineTo(202, 100);
+  ctx.quadraticCurveTo(206, 96, 211, 101);
+  ctx.lineTo(226, 124);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  roundedRectPath(ctx, 34, 138, 190, 8, 4);
+  ctx.fill();
+  ctx.restore();
+}
+
+function createVehicleIconTexture(transport: Exclude<StopTransport, "plane">): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 256);
+    if (transport === "car") drawCarIcon(ctx);
+    else drawTrainIcon(ctx);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 // ── GlobeRenderer ───────────────────────────────────────────────────────────
 
 export class GlobeRenderer {
@@ -978,16 +1597,18 @@ export class GlobeRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly imageLoader = new THREE.ImageLoader();
   private whenReadyPromise: Promise<void> | null = null;
   private readonly maxTextureSize: number;
   private readonly maxAnisotropy: number;
   private readonly selfManagedCanvas: boolean;
+  private readonly previewSharpMaxEdge: number;
+  private readonly onEarthStatus?: (status: EarthTextureStatus) => void;
 
   private cssWidth: number;
   private cssHeight: number;
   private pixelRatio: number;
   private disposed = false;
+  private loadAbortController = new AbortController();
   private currentTheme: ThemeMode | null = null;
   private highlightKey: string | null = null;
   private lastHighlightTheme: ThemeMode | null = null;
@@ -1005,10 +1626,12 @@ export class GlobeRenderer {
   private earthLoadSeq = 0;
   private pendingEarthPromise: Promise<void> | null = null;
   private pendingEarthTheme: ThemeMode | null = null;
+  private pendingSharpPromise: Promise<void> | null = null;
+  private pendingSharpTheme: ThemeMode | null = null;
+  private activeEarthQuality: "low" | "sharp" | null = null;
   private failedEarthTheme: ThemeMode | null = null;
+  private failedSharpTheme: ThemeMode | null = null;
   private readonly preloadedEarthTextures = new Map<ThemeMode, THREE.Texture>();
-  private topologyTexture: THREE.Texture | null = null;
-  private topologyPromise: Promise<void> | null = null;
   private hasRendered = false;
   private explicitAssetsRequested = false;
 
@@ -1043,11 +1666,15 @@ export class GlobeRenderer {
     THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>,
     THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>,
   ];
+  private readonly vehicleIconTextures = new Map<string, THREE.CanvasTexture>();
+  private readonly vehicleIconMaterials = new Map<string, THREE.SpriteMaterial>();
   private legs: LegRig[] = [];
   private pins: PinRig[] = [];
   private pinIndexByStopIndex: number[] = [];
   private pinSwatchByPinIndex: number[] = [];
   private stopsSignature = "";
+  private arcTubeScale = 1;
+  private readonly arcTubeScaleUniform = { value: 1 };
 
   // Airliner
   private readonly airliner: AirlinerGeometries;
@@ -1059,6 +1686,7 @@ export class GlobeRenderer {
   private readonly shadowMaterial: THREE.MeshBasicMaterial;
   private readonly planeGroup: THREE.Group;
   private readonly shadowGroup: THREE.Group;
+  private readonly vehicleSprite: THREE.Sprite;
 
   // Reusable scratch objects
   private readonly tmpA = new THREE.Vector3();
@@ -1078,11 +1706,24 @@ export class GlobeRenderer {
   private readonly orientVecB = new THREE.Vector3();
   private readonly orientVecC = new THREE.Vector3();
 
+  private localDetailCanvas: HTMLCanvasElement | null;
+  private localDetailTexture: THREE.CanvasTexture;
+  private readonly localDetailBounds = new THREE.Vector4(0, 0, 0, 0);
+  private localDetailCenterLat = Number.NaN;
+  private localDetailCenterLng = Number.NaN;
+  private localDetailReady = false;
+  private localDetailRequested = false;
+  private lastCameraLat = Number.NaN;
+  private lastCameraLng = Number.NaN;
+  private lastCameraDistance = 2.5;
+  private lastLocalAmount = 0;
+
   constructor(options: {
     canvas?: HTMLCanvasElement;
     width: number;
     height: number;
     pixelRatio?: number;
+    onEarthStatus?: (status: EarthTextureStatus) => void;
   }) {
     const width = Math.max(1, Math.round(Number.isFinite(options.width) ? options.width : 1));
     const height = Math.max(1, Math.round(Number.isFinite(options.height) ? options.height : 1));
@@ -1097,6 +1738,7 @@ export class GlobeRenderer {
         : fallbackRatio;
     this.pixelRatio = clamp(ratio, 0.25, 4);
     this.selfManagedCanvas = options.canvas === undefined;
+    this.onEarthStatus = options.onEarthStatus;
 
     this.canvas = options.canvas ?? document.createElement("canvas");
     this.renderer = new THREE.WebGLRenderer({
@@ -1131,11 +1773,46 @@ export class GlobeRenderer {
         ? Math.floor(capabilityMaxTextureSize)
         : 4096;
 
+    const navigatorHints =
+      typeof navigator === "undefined"
+        ? undefined
+        : (navigator as Navigator & {
+            connection?: { saveData?: boolean };
+            deviceMemory?: number;
+          });
+    const saveData = navigatorHints?.connection?.saveData === true;
+    const lowMemory =
+      typeof navigatorHints?.deviceMemory === "number" && navigatorHints.deviceMemory <= 2;
+    // Safari does not expose deviceMemory, so treat phones/tablets as capped too.
+    const mobileDevice = detectDeviceInfo().platform !== null;
+    // Exports always load their sharp tier directly; previews stay at 2K when the
+    // user saves data and cap at 4K on mobile or very low-memory devices.
+    this.previewSharpMaxEdge =
+      this.selfManagedCanvas || saveData
+        ? 0
+        : lowMemory || mobileDevice
+          ? Math.min(this.maxTextureSize, 4096)
+          : this.maxTextureSize;
+
+    // Keep the detail texture tiny until a close-up actually needs the vector tile.
+    this.localDetailCanvas = null;
+    const placeholderCanvas = document.createElement("canvas");
+    placeholderCanvas.width = 1;
+    placeholderCanvas.height = 1;
+    this.localDetailTexture = this.createLocalDetailTexture(placeholderCanvas);
+
     // Earth: one shared sphere, day + night materials toggled by theme.
-    const earthGeometry = this.trackGeometry(new THREE.SphereGeometry(1, 96, 64));
+    const earthGeometry = this.trackGeometry(
+      new THREE.SphereGeometry(1, EARTH_SPHERE_WIDTH_SEGMENTS, EARTH_SPHERE_HEIGHT_SEGMENTS),
+    );
 
     const dayUniforms: DayEarthUniforms = {
       uDayMap: { value: null },
+      uLocalMap: { value: this.localDetailTexture },
+      uLocalBounds: { value: this.localDetailBounds },
+      uDetailAmount: { value: 0 },
+      uLocalAmount: { value: 0 },
+      uDetailTexel: { value: new THREE.Vector2(1 / 12288, 1 / 6144) },
       uSunColor: { value: new THREE.Color(0xfff6e8) },
       uSunIntensity: { value: 2.6 },
       uAmbientColor: { value: new THREE.Color(0xdbeafe) },
@@ -1163,6 +1840,11 @@ export class GlobeRenderer {
     const nightUniforms: NightEarthUniforms = {
       uNightMap: { value: null },
       uLandMask: { value: this.trackTexture(createLandMaskTexture()) },
+      uLocalMap: { value: this.localDetailTexture },
+      uLocalBounds: { value: this.localDetailBounds },
+      uDetailAmount: { value: 0 },
+      uLocalAmount: { value: 0 },
+      uDetailTexel: { value: new THREE.Vector2(1 / 12288, 1 / 6144) },
       uSunDirection: { value: this.sunDirection },
       uOceanDeep: { value: new THREE.Color(0x061629) },
       uOceanShallow: { value: new THREE.Color(0x0a213b) },
@@ -1206,7 +1888,13 @@ export class GlobeRenderer {
       }),
     );
     this.highlightMesh = new THREE.Mesh(
-      this.trackGeometry(new THREE.SphereGeometry(HIGHLIGHT_RADIUS, 96, 64)),
+      this.trackGeometry(
+        new THREE.SphereGeometry(
+          HIGHLIGHT_RADIUS,
+          EARTH_SPHERE_WIDTH_SEGMENTS,
+          EARTH_SPHERE_HEIGHT_SEGMENTS,
+        ),
+      ),
       highlightMaterial,
     );
     this.highlightMesh.renderOrder = 1;
@@ -1225,6 +1913,7 @@ export class GlobeRenderer {
       uMap: { value: this.incomingHighlightTexture },
       uOrigin: { value: new THREE.Vector3(0, 1, 0) },
       uProgress: { value: 0 },
+      uOpacity: { value: 1 },
     };
     this.incomingHighlightUniforms = incomingHighlightUniforms;
     const incomingHighlightMaterial = this.trackMaterial(
@@ -1239,7 +1928,13 @@ export class GlobeRenderer {
       }),
     );
     this.incomingHighlightMesh = new THREE.Mesh(
-      this.trackGeometry(new THREE.SphereGeometry(HIGHLIGHT_RADIUS + 0.0003, 96, 64)),
+      this.trackGeometry(
+        new THREE.SphereGeometry(
+          HIGHLIGHT_RADIUS + 0.0003,
+          EARTH_SPHERE_WIDTH_SEGMENTS,
+          EARTH_SPHERE_HEIGHT_SEGMENTS,
+        ),
+      ),
       incomingHighlightMaterial,
     );
     this.incomingHighlightMesh.renderOrder = 1;
@@ -1322,30 +2017,55 @@ export class GlobeRenderer {
     this.sunLight = new THREE.DirectionalLight(0xffffff, 2);
     this.scene.add(this.ambientLight, this.sunLight, this.sunLight.target);
 
+    // Arc radius is scaled in the vertex shader so zooming never rewrites tube buffers.
+    const scaleArcTube = <T extends THREE.MeshBasicMaterial>(material: T, radius: number): T => {
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uArcTubeScale = this.arcTubeScaleUniform;
+        shader.uniforms.uArcTubeRadius = { value: radius };
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nuniform float uArcTubeScale;\nuniform float uArcTubeRadius;",
+          )
+          .replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\ntransformed += normal * (uArcTubeRadius * (uArcTubeScale - 1.0));",
+          );
+      };
+      material.customProgramCacheKey = () => "flyby-arc-tube-scale";
+      return material;
+    };
     // Flight arcs: one pre-allocated material set per palette colour.
     this.arcMaterialSets = LEG_ARC_PALETTE.map((swatch) => ({
-      core: this.trackMaterial(
-        new THREE.MeshBasicMaterial({ color: swatch.core, toneMapped: false }),
+      core: scaleArcTube(
+        this.trackMaterial(new THREE.MeshBasicMaterial({ color: swatch.core, toneMapped: false })),
+        ARC_CORE_RADIUS,
       ),
-      glow: this.trackMaterial(
-        new THREE.MeshBasicMaterial({
-          color: swatch.glow,
-          transparent: true,
-          opacity: 0.72,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        }),
+      glow: scaleArcTube(
+        this.trackMaterial(
+          new THREE.MeshBasicMaterial({
+            color: swatch.glow,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            toneMapped: false,
+          }),
+        ),
+        ARC_GLOW_RADIUS,
       ),
-      halo: this.trackMaterial(
-        new THREE.MeshBasicMaterial({
-          color: swatch.halo,
-          transparent: true,
-          opacity: 0.24,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        }),
+      halo: scaleArcTube(
+        this.trackMaterial(
+          new THREE.MeshBasicMaterial({
+            color: swatch.halo,
+            transparent: true,
+            opacity: 0.24,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            toneMapped: false,
+          }),
+        ),
+        ARC_HALO_RADIUS,
       ),
     }));
     this.scene.add(this.legsRoot);
@@ -1491,6 +2211,11 @@ export class GlobeRenderer {
     });
     this.scene.add(this.planeGroup, this.shadowGroup);
 
+    this.vehicleSprite = new THREE.Sprite(this.getVehicleIconMaterial("car"));
+    this.vehicleSprite.visible = false;
+    this.vehicleSprite.renderOrder = 9;
+    this.scene.add(this.vehicleSprite);
+
     this.applyTheme("daylight", false);
   }
 
@@ -1510,17 +2235,17 @@ export class GlobeRenderer {
             if (
               this.activeEarthTheme === otherTheme ||
               this.preloadedEarthTextures.has(otherTheme) ||
-              this.pendingEarthTheme === otherTheme
+              this.pendingEarthTheme === otherTheme ||
+              this.pendingSharpTheme === otherTheme
             ) {
               return;
             }
             // Offline exporters construct a self-managed renderer and only reveal
             // the requested theme on their first frame. Preload the other theme's
             // source without binding/uploading it so that frame is never untextured.
-            const texture = await this.loadImageTexture(
-              EARTH_TEXTURE_URLS[otherTheme],
-              THREE.SRGBColorSpace,
-            );
+            const source = this.earthSharpSource(otherTheme);
+            if (!source) return;
+            const texture = await this.loadImageTexture(source.url, THREE.SRGBColorSpace, source);
             if (!texture) return;
             if (
               this.disposed ||
@@ -1539,12 +2264,41 @@ export class GlobeRenderer {
   loadAssets(initialTheme?: ThemeMode): Promise<void> {
     this.explicitAssetsRequested = true;
     this.failedEarthTheme = null;
+    this.failedSharpTheme = null;
     if (this.disposed) return Promise.resolve();
     const theme = initialTheme ?? this.currentTheme ?? "daylight";
     if (theme !== this.currentTheme) this.applyTheme(theme);
-    return Promise.all([this.ensureTopologyTexture(), this.requestEarthTexture(theme)]).then(() => {
-      this.releasePreloadedExcept(theme);
+    const tasks: Promise<unknown>[] = [this.waitForEarthTheme(theme)];
+    // Exports need the full close-up vector tile before capturing; previews load
+    // it lazily once the camera actually approaches a close-up.
+    if (this.selfManagedCanvas) tasks.push(loadLocalDetailPolygons());
+    return Promise.all(tasks).then(() => {
+      if (this.disposed) return;
+      const activeTheme = this.requestedEarthTheme;
+      if (!this.activeEarthTexture || this.activeEarthTheme !== activeTheme) {
+        throw new Error(
+          this.selfManagedCanvas
+            ? "Could not load the Earth imagery for this export. Check your connection and try again."
+            : "Could not load the Earth imagery. Check your connection and try again.",
+        );
+      }
+      this.releasePreloadedExcept(activeTheme);
     });
+  }
+
+  private async waitForEarthTheme(initialTheme: ThemeMode): Promise<void> {
+    let theme = initialTheme;
+    for (;;) {
+      await this.requestEarthTexture(theme);
+      if (this.disposed) return;
+      if (this.activeEarthTexture && this.activeEarthTheme === theme) return;
+      if (this.failedEarthTheme === theme) return;
+      const latestTheme = this.requestedEarthTheme;
+      if (latestTheme === theme) return;
+      // The user switched themes while the preview was still loading; follow the
+      // latest theme rather than failing the initial ready promise.
+      theme = latestTheme;
+    }
   }
 
   setTheme(theme: ThemeMode): Promise<void> {
@@ -1585,6 +2339,7 @@ export class GlobeRenderer {
     );
     this.rebuildStops(stops);
     this.updateCamera(frame);
+    this.updateEarthDetail(frame);
     this.updateSky(frame);
     this.updateLegs(frame);
     this.updatePins(frame, stops);
@@ -1624,14 +2379,17 @@ export class GlobeRenderer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.loadAbortController.abort();
 
     this.earthLoadSeq += 1;
     this.pendingEarthPromise = null;
     this.pendingEarthTheme = null;
+    this.pendingSharpPromise = null;
+    this.pendingSharpTheme = null;
+    this.activeEarthQuality = null;
     this.failedEarthTheme = null;
+    this.failedSharpTheme = null;
     this.whenReadyPromise = null;
-    this.topologyTexture = null;
-    this.topologyPromise = null;
 
     if (this.activeEarthTexture) {
       this.dayUniforms.uDayMap.value = null;
@@ -1647,6 +2405,8 @@ export class GlobeRenderer {
     this.pins = [];
     this.pinIndexByStopIndex = [];
     this.pinSwatchByPinIndex = [];
+    this.vehicleIconTextures.clear();
+    this.vehicleIconMaterials.clear();
     this.scene.clear();
 
     for (const geometry of this.ownedGeometries) geometry.dispose();
@@ -1657,58 +2417,157 @@ export class GlobeRenderer {
     this.ownedTextures.length = 0;
 
     this.renderer.dispose();
+    // Explicitly drop the context so mobile browsers reclaim the GPU backing
+    // store before another renderer (e.g. export) allocates its textures.
+    this.renderer.forceContextLoss();
   }
 
   // ── Setup helpers ─────────────────────────────────────────────────────────
 
   private loadInitialAssets(): Promise<void> {
-    return Promise.all([
-      this.ensureTopologyTexture(),
-      this.requestEarthTexture(this.currentTheme ?? "daylight"),
-    ]).then(() => undefined);
+    const tasks: Promise<unknown>[] = [this.requestEarthTexture(this.currentTheme ?? "daylight")];
+    // Exports need the full close-up vector tile before capturing; previews load
+    // it lazily once the camera actually approaches a close-up.
+    if (this.selfManagedCanvas) tasks.push(loadLocalDetailPolygons());
+    return Promise.all(tasks).then(() => undefined);
   }
 
-  private ensureTopologyTexture(): Promise<void> {
-    if (this.topologyTexture) return Promise.resolve();
-    if (!this.topologyPromise) {
-      this.topologyPromise = this.loadImageTexture(TEXTURE_URLS.topology, THREE.NoColorSpace).then(
-        (texture) => {
-          if (!texture) return;
-          if (this.disposed) {
-            texture.dispose();
-            return;
-          }
-          this.topologyTexture = this.trackTexture(texture);
-        },
-      );
-    }
-    return this.topologyPromise;
-  }
-
-  private loadImageTexture(
+  private async loadImageTexture(
     url: string,
     colorSpace: THREE.ColorSpace,
+    source?: { width: number; height: number },
   ): Promise<THREE.Texture | null> {
-    return this.imageLoader
-      .loadAsync(url)
-      .then((image) => {
-        if (this.disposed) return null;
-        const clampedCanvas = this.clampImageToMaxTextureSize(image);
-        const texture = clampedCanvas
-          ? new THREE.CanvasTexture(clampedCanvas)
-          : new THREE.Texture(image);
-        texture.colorSpace = colorSpace;
-        texture.minFilter = THREE.LinearMipmapLinearFilter;
-        texture.magFilter = THREE.LinearFilter;
-        texture.generateMipmaps = true;
-        texture.anisotropy = this.maxAnisotropy;
-        texture.needsUpdate = true;
-        return texture;
-      })
-      .catch((error: unknown) => {
-        console.warn(`Flyby: could not load texture ${url}.`, error);
-        return null;
-      });
+    const signal = this.loadAbortController.signal;
+    for (let attempt = 1; attempt <= EARTH_TEXTURE_LOAD_ATTEMPTS; attempt += 1) {
+      if (this.disposed || signal.aborted) return null;
+      try {
+        return await this.loadImageTextureOnce(url, colorSpace, source, signal);
+      } catch (error: unknown) {
+        if (this.disposed || signal.aborted) return null;
+        if (attempt === EARTH_TEXTURE_LOAD_ATTEMPTS) {
+          console.warn(`Flyby: could not load texture ${url}.`, error);
+          return null;
+        }
+        await this.waitForRetry(EARTH_TEXTURE_RETRY_DELAY_MS * attempt, signal);
+      }
+    }
+    return null;
+  }
+
+  private waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = (): void => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      timer = setTimeout(finish, ms);
+      signal.addEventListener("abort", finish, { once: true });
+    });
+  }
+
+  private async loadImageTextureOnce(
+    url: string,
+    colorSpace: THREE.ColorSpace,
+    source: { width: number; height: number } | undefined,
+    signal: AbortSignal,
+  ): Promise<THREE.Texture | null> {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (this.disposed || signal.aborted) return null;
+    const blob = await response.blob();
+    if (this.disposed || signal.aborted) return null;
+    let texture: THREE.Texture | null = null;
+    if (typeof createImageBitmap === "function") {
+      try {
+        const bitmap = await this.decodeImageBitmap(blob, source);
+        if (this.disposed || signal.aborted) {
+          bitmap.close();
+          return null;
+        }
+        texture = new THREE.Texture(bitmap);
+        texture.addEventListener("dispose", () => bitmap.close());
+      } catch {
+        // Engines without imageOrientation support fall back to an image element.
+      }
+    }
+    if (!texture) {
+      const image = await this.loadImageElement(blob);
+      if (this.disposed || signal.aborted) return null;
+      const clampedCanvas = this.clampImageToMaxTextureSize(image);
+      texture = clampedCanvas ? new THREE.CanvasTexture(clampedCanvas) : new THREE.Texture(image);
+    }
+    if (this.disposed || signal.aborted) {
+      texture.dispose();
+      return null;
+    }
+    texture.colorSpace = colorSpace;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = this.maxAnisotropy;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  private async decodeImageBitmap(
+    blob: Blob,
+    source?: { width: number; height: number },
+  ): Promise<ImageBitmap> {
+    if (source && (source.width > this.maxTextureSize || source.height > this.maxTextureSize)) {
+      const scale = Math.min(
+        this.maxTextureSize / source.width,
+        this.maxTextureSize / source.height,
+      );
+      try {
+        return await createImageBitmap(blob, {
+          resizeWidth: Math.max(1, Math.floor(source.width * scale)),
+          resizeHeight: Math.max(1, Math.floor(source.height * scale)),
+          resizeQuality: "high",
+          // Three.js skips UNPACK_FLIP_Y_WEBGL for ImageBitmap sources, so bake
+          // the vertical flip expected by the globe/equirectangular textures here.
+          imageOrientation: "flipY",
+        });
+      } catch {
+        // Older engines reject resize options; decode fully and clamp via canvas below.
+      }
+    }
+    const bitmap = await createImageBitmap(blob, { imageOrientation: "flipY" });
+    if (bitmap.width <= this.maxTextureSize && bitmap.height <= this.maxTextureSize) {
+      return bitmap;
+    }
+    const scale = Math.min(this.maxTextureSize / bitmap.width, this.maxTextureSize / bitmap.height);
+    const width = Math.max(1, Math.floor(bitmap.width * scale));
+    const height = Math.max(1, Math.floor(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return bitmap;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    return createImageBitmap(canvas);
+  }
+
+  private loadImageElement(blob: Blob): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(image);
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Image decode failed"));
+      };
+      image.src = url;
+    });
   }
 
   private clampImageToMaxTextureSize(image: HTMLImageElement): HTMLCanvasElement | null {
@@ -1732,11 +2591,31 @@ export class GlobeRenderer {
     return canvas;
   }
 
+  private earthSharpSource(theme: ThemeMode): EarthTextureSource | null {
+    const set = EARTH_THEME_TEXTURES[theme];
+    if (this.selfManagedCanvas) {
+      return (
+        set.exportSharp.find(
+          (source) => Math.max(source.width, source.height) <= this.maxTextureSize,
+        ) ?? null
+      );
+    }
+    if (this.previewSharpMaxEdge <= 0) return null;
+    return (
+      set.previewSharp.find(
+        (source) => Math.max(source.width, source.height) <= this.previewSharpMaxEdge,
+      ) ?? null
+    );
+  }
+
   private requestEarthTexture(theme: ThemeMode): Promise<void> {
     this.requestedEarthTheme = theme;
     if (this.failedEarthTheme === theme) return Promise.resolve();
     if (this.failedEarthTheme !== null && this.failedEarthTheme !== theme) {
       this.failedEarthTheme = null;
+    }
+    if (this.failedSharpTheme !== null && this.failedSharpTheme !== theme) {
+      this.failedSharpTheme = null;
     }
 
     const preloaded = this.preloadedEarthTextures.get(theme);
@@ -1747,12 +2626,29 @@ export class GlobeRenderer {
         preloaded.dispose();
         return Promise.resolve();
       }
-      this.activateEarthTexture(theme, preloaded);
+      this.activateEarthTexture(theme, preloaded, "sharp");
+      this.notifyEarthStatus(theme);
       return Promise.resolve();
     }
 
+    const sharpSource = this.earthSharpSource(theme);
+
     if (this.activeEarthTexture && this.activeEarthTheme === theme) {
+      if (
+        this.selfManagedCanvas ||
+        !sharpSource ||
+        this.activeEarthQuality === "sharp" ||
+        this.failedSharpTheme === theme
+      ) {
+        this.syncEarthMeshVisibility();
+        return Promise.resolve();
+      }
+      if (this.pendingSharpPromise && this.pendingSharpTheme === theme) {
+        this.syncEarthMeshVisibility();
+        return Promise.resolve();
+      }
       this.cancelPendingEarthLoad();
+      this.startSharpUpgrade(theme, sharpSource);
       this.syncEarthMeshVisibility();
       return Promise.resolve();
     }
@@ -1761,13 +2657,27 @@ export class GlobeRenderer {
       return this.pendingEarthPromise;
     }
 
-    const seq = this.earthLoadSeq + 1;
-    this.earthLoadSeq = seq;
-    const promise = this.loadImageTexture(EARTH_TEXTURE_URLS[theme], THREE.SRGBColorSpace)
+    this.cancelPendingEarthLoad();
+    if (this.selfManagedCanvas) {
+      const source = sharpSource ?? EARTH_THEME_TEXTURES[theme].low;
+      return this.startThemeLoad(theme, source, sharpSource ? "sharp" : "low", null);
+    }
+    return this.startThemeLoad(theme, EARTH_THEME_TEXTURES[theme].low, "low", sharpSource);
+  }
+
+  private startThemeLoad(
+    theme: ThemeMode,
+    source: EarthTextureSource,
+    quality: "low" | "sharp",
+    sharpSource: EarthTextureSource | null,
+  ): Promise<void> {
+    const seq = this.earthLoadSeq;
+    const promise = this.loadImageTexture(source.url, THREE.SRGBColorSpace, source)
       .then((texture) => {
         if (!texture) {
           if (!this.disposed && seq === this.earthLoadSeq && this.requestedEarthTheme === theme) {
             this.failedEarthTheme = theme;
+            this.notifyEarthStatus(theme);
           }
           return;
         }
@@ -1776,10 +2686,15 @@ export class GlobeRenderer {
           return;
         }
         this.failedEarthTheme = null;
-        this.activateEarthTexture(theme, texture);
+        this.activateEarthTexture(theme, texture, quality);
+        if (quality === "low" && sharpSource) {
+          this.startSharpUpgrade(theme, sharpSource, seq);
+        } else {
+          this.notifyEarthStatus(theme);
+        }
       })
       .finally(() => {
-        if (seq === this.earthLoadSeq) {
+        if (seq === this.earthLoadSeq && this.pendingEarthTheme === theme) {
           this.pendingEarthPromise = null;
           this.pendingEarthTheme = null;
         }
@@ -1789,18 +2704,82 @@ export class GlobeRenderer {
     return promise;
   }
 
-  private cancelPendingEarthLoad(): void {
-    this.earthLoadSeq += 1;
-    this.pendingEarthPromise = null;
-    this.pendingEarthTheme = null;
+  private startSharpUpgrade(
+    theme: ThemeMode,
+    source: EarthTextureSource,
+    seq = this.earthLoadSeq,
+  ): void {
+    const promise = this.loadImageTexture(source.url, THREE.SRGBColorSpace, source)
+      .then((texture) => {
+        if (!texture) {
+          if (!this.disposed && seq === this.earthLoadSeq && this.requestedEarthTheme === theme) {
+            this.failedSharpTheme = theme;
+          }
+          return;
+        }
+        if (this.disposed || seq !== this.earthLoadSeq || this.requestedEarthTheme !== theme) {
+          texture.dispose();
+          return;
+        }
+        if (this.activeEarthTheme !== theme) {
+          texture.dispose();
+          return;
+        }
+        this.activateEarthTexture(theme, texture, "sharp");
+      })
+      .finally(() => {
+        if (seq === this.earthLoadSeq && this.pendingSharpTheme === theme) {
+          this.pendingSharpPromise = null;
+          this.pendingSharpTheme = null;
+          this.notifyEarthStatus(theme);
+        }
+      });
+    this.pendingSharpPromise = promise;
+    this.pendingSharpTheme = theme;
+    this.notifyEarthStatus(theme);
   }
 
-  private activateEarthTexture(theme: ThemeMode, texture: THREE.Texture): void {
+  private cancelPendingEarthLoad(): void {
+    this.earthLoadSeq += 1;
+    if (!this.disposed) {
+      this.loadAbortController.abort();
+      this.loadAbortController = new AbortController();
+    }
+    this.pendingEarthPromise = null;
+    this.pendingEarthTheme = null;
+    this.pendingSharpPromise = null;
+    this.pendingSharpTheme = null;
+  }
+
+  private notifyEarthStatus(theme: ThemeMode = this.requestedEarthTheme): void {
+    if (!this.onEarthStatus) return;
+    const quality: EarthTextureQuality =
+      this.activeEarthTexture && this.activeEarthTheme === theme && this.activeEarthQuality
+        ? this.activeEarthQuality
+        : "loading";
+    this.onEarthStatus({ quality, pendingSharp: this.pendingSharpTheme === theme });
+  }
+
+  private activateEarthTexture(
+    theme: ThemeMode,
+    texture: THREE.Texture,
+    quality: "low" | "sharp",
+  ): void {
     const previous = this.activeEarthTexture;
     this.activeEarthTexture = texture;
     this.activeEarthTheme = theme;
+    this.activeEarthQuality = quality;
     this.dayUniforms.uDayMap.value = texture;
     this.nightUniforms.uNightMap.value = texture;
+    const image = texture.image as
+      | { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number }
+      | undefined;
+    const width = image?.naturalWidth ?? image?.width ?? 0;
+    const height = image?.naturalHeight ?? image?.height ?? 0;
+    if (width > 0 && height > 0) {
+      this.dayUniforms.uDetailTexel.value.set(1 / width, 1 / height);
+      this.nightUniforms.uDetailTexel.value.set(1 / width, 1 / height);
+    }
     if (previous && previous !== texture) previous.dispose();
     this.syncEarthMeshVisibility();
     this.refreshAfterTextureChange();
@@ -1838,6 +2817,29 @@ export class GlobeRenderer {
   private trackTexture<T extends THREE.Texture>(texture: T): T {
     this.ownedTextures.push(texture);
     return texture;
+  }
+
+  private getVehicleIconMaterial(transport: Exclude<StopTransport, "plane">): THREE.SpriteMaterial {
+    const existing = this.vehicleIconMaterials.get(transport);
+    if (existing) return existing;
+
+    let texture = this.vehicleIconTextures.get(transport);
+    if (!texture) {
+      texture = this.trackTexture(createVehicleIconTexture(transport));
+      texture.anisotropy = this.maxAnisotropy;
+      this.vehicleIconTextures.set(transport, texture);
+    }
+
+    const material = this.trackMaterial(
+      new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    this.vehicleIconMaterials.set(transport, material);
+    return material;
   }
 
   private buildSky(): SkyRig {
@@ -2163,8 +3165,124 @@ export class GlobeRenderer {
     }
   }
 
+  private updateEarthDetail(frame: TimelineFrameState): void {
+    const distance = Math.max(1.02, frame.cameraDistance);
+    const detail = 1 - smoothstep(SHORT_LEG_CAMERA_DISTANCE, STOP_CAMERA_DISTANCE, distance);
+    const localAmount = 1 - smoothstep(LOCAL_DETAIL_FADE_START, LOCAL_DETAIL_FADE_END, distance);
+    this.lastCameraLat = frame.cameraLat;
+    this.lastCameraLng = frame.cameraLng;
+    this.lastCameraDistance = distance;
+    this.lastLocalAmount = localAmount;
+    this.updateLocalDetailTile(frame.cameraLat, frame.cameraLng, distance, localAmount);
+    this.dayUniforms.uDetailAmount.value = detail;
+    this.nightUniforms.uDetailAmount.value = detail;
+    this.dayUniforms.uLocalAmount.value = localAmount;
+    this.nightUniforms.uLocalAmount.value = localAmount;
+    // The country-highlight canvases are coarse global overlays; fade them out
+    // during close-ups so the high-resolution map stays crisp and legible.
+    const highlightFade = 1 - detail;
+    this.highlightMesh.material.opacity = highlightFade;
+    this.highlightMesh.visible = highlightFade > 0.001;
+    this.incomingHighlightUniforms.uOpacity.value = highlightFade;
+    if (highlightFade <= 0.001) this.incomingHighlightMesh.visible = false;
+  }
+
+  private createLocalDetailTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+    const texture = this.trackTexture(new THREE.CanvasTexture(canvas));
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.anisotropy = this.maxAnisotropy;
+    return texture;
+  }
+
+  private updateLocalDetailTile(
+    cameraLat: number,
+    cameraLng: number,
+    cameraDistance: number,
+    localAmount: number,
+  ): void {
+    if (localAmount <= 0.02) return;
+    if (!Number.isFinite(cameraLat) || !Number.isFinite(cameraLng)) return;
+    if (!getLocalDetailPolygons()) this.requestLocalDetail();
+    if (Math.abs(cameraLat) > 76) {
+      this.localDetailBounds.set(0, 0, 0, 0);
+      this.localDetailReady = false;
+      return;
+    }
+    const centerLng = ((((cameraLng + 180) % 360) + 360) % 360) - 180;
+    if (
+      centerLng - LOCAL_DETAIL_HALF_SPAN_DEG < -180 ||
+      centerLng + LOCAL_DETAIL_HALF_SPAN_DEG > 180
+    ) {
+      this.localDetailBounds.set(0, 0, 0, 0);
+      this.localDetailReady = false;
+      return;
+    }
+    const lngDelta = Math.abs(((centerLng - this.localDetailCenterLng + 540) % 360) - 180);
+    const latDelta = Math.abs(cameraLat - this.localDetailCenterLat);
+    const zoomFactor = Math.max(1, (cameraDistance - 1) / (SHORT_LEG_CAMERA_DISTANCE - 1));
+    const halfViewLng = (0.971 * zoomFactor) / Math.max(0.25, Math.cos(cameraLat * DEG2RAD));
+    const halfViewLat = 1.726 * zoomFactor;
+    const recenterThreshold = clamp(
+      LOCAL_DETAIL_HALF_SPAN_DEG - Math.max(halfViewLng, halfViewLat) - 0.25,
+      0.15,
+      2.5,
+    );
+    if (this.localDetailReady && latDelta < recenterThreshold && lngDelta < recenterThreshold) {
+      return;
+    }
+    let canvas = this.localDetailCanvas;
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.width = LOCAL_DETAIL_CANVAS_SIZE;
+      canvas.height = LOCAL_DETAIL_CANVAS_SIZE;
+      this.localDetailCanvas = canvas;
+      const previous = this.localDetailTexture;
+      const texture = this.createLocalDetailTexture(canvas);
+      this.localDetailTexture = texture;
+      this.dayUniforms.uLocalMap.value = texture;
+      this.nightUniforms.uLocalMap.value = texture;
+      previous.dispose();
+    }
+    if (!drawLocalDetailCanvas(canvas, centerLng, cameraLat)) {
+      this.localDetailBounds.set(0, 0, 0, 0);
+      this.localDetailReady = false;
+      return;
+    }
+    this.localDetailCenterLat = cameraLat;
+    this.localDetailCenterLng = centerLng;
+    this.localDetailReady = true;
+    this.localDetailTexture.needsUpdate = true;
+    this.localDetailBounds.set(
+      centerLng - LOCAL_DETAIL_HALF_SPAN_DEG,
+      cameraLat - LOCAL_DETAIL_HALF_SPAN_DEG,
+      LOCAL_DETAIL_SPAN_DEG,
+      LOCAL_DETAIL_SPAN_DEG,
+    );
+  }
+
+  private requestLocalDetail(): void {
+    if (this.localDetailRequested) return;
+    this.localDetailRequested = true;
+    void loadLocalDetailPolygons().then(() => {
+      if (this.disposed) return;
+      this.localDetailCenterLat = Number.NaN;
+      this.localDetailCenterLng = Number.NaN;
+      this.localDetailReady = false;
+      this.updateLocalDetailTile(
+        this.lastCameraLat,
+        this.lastCameraLng,
+        this.lastCameraDistance,
+        this.lastLocalAmount,
+      );
+      this.refreshAfterTextureChange();
+    });
+  }
+
   private updateCamera(frame: TimelineFrameState): void {
-    const distance = Math.max(1.08, frame.cameraDistance);
+    const distance = Math.max(1.02, frame.cameraDistance);
     const [x, y, z] = latLngToVec3(frame.cameraLat, frame.cameraLng, distance);
     this.camera.position.set(x, y, z);
 
@@ -2200,10 +3318,35 @@ export class GlobeRenderer {
 
   private clearLegs(): void {
     for (const leg of this.legs) {
-      for (const geometry of leg.geometries) geometry.dispose();
+      for (const tube of leg.tubes) tube.geometry.dispose();
     }
     this.legs = [];
     this.legsRoot.clear();
+    this.arcTubeScale = 1;
+    this.arcTubeScaleUniform.value = 1;
+  }
+
+  private createScaledTube(
+    curve: THREE.CatmullRomCurve3,
+    radius: number,
+    radialSegments: number,
+  ): ScaledTube {
+    const geometry = new THREE.TubeGeometry(
+      curve,
+      ARC_TUBULAR_SEGMENTS,
+      radius,
+      radialSegments,
+      false,
+    );
+    // Keep full-radius bounds so frustum culling stays valid after shader shrinking.
+    geometry.computeBoundingSphere();
+    geometry.computeBoundingBox();
+    return { geometry };
+  }
+
+  private applyArcTubeScale(scale: number): void {
+    this.arcTubeScale = scale;
+    this.arcTubeScaleUniform.value = scale;
   }
 
   private rebuildStops(stops: TripStop[]): void {
@@ -2219,16 +3362,19 @@ export class GlobeRenderer {
       if (!from || !to) continue;
 
       const distanceKm = haversineDistanceKm(from, to);
+      if (peakCameraDistanceForLeg(distanceKm) < LOCAL_DETAIL_FADE_END) {
+        void loadLocalDetailPolygons();
+      }
       if (distanceKm < 0.5) {
         // Coincident stops would give Catmull-Rom zero-length tangents (NaN tube).
         const emptyGroup = new THREE.Group();
         emptyGroup.visible = false;
         this.legsRoot.add(emptyGroup);
-        this.legs.push({ group: emptyGroup, geometries: [], arcFractions: [0, 1] });
+        this.legs.push({ group: emptyGroup, tubes: [], arcFractions: [0, 1] });
         continue;
       }
 
-      const peakAltitude = legPeakAltitude(distanceKm);
+      const peakAltitude = peakAltitudeForLeg(distanceKm);
       const points: THREE.Vector3[] = [];
       for (let sample = 0; sample <= ARC_SAMPLES; sample++) {
         points.push(
@@ -2236,32 +3382,14 @@ export class GlobeRenderer {
         );
       }
       const curve = new THREE.CatmullRomCurve3(points, false, "centripetal", 0.5);
-      const coreGeometry = new THREE.TubeGeometry(
-        curve,
-        ARC_TUBULAR_SEGMENTS,
-        ARC_CORE_RADIUS,
-        10,
-        false,
-      );
-      const glowGeometry = new THREE.TubeGeometry(
-        curve,
-        ARC_TUBULAR_SEGMENTS,
-        ARC_GLOW_RADIUS,
-        8,
-        false,
-      );
-      const haloGeometry = new THREE.TubeGeometry(
-        curve,
-        ARC_TUBULAR_SEGMENTS,
-        ARC_HALO_RADIUS,
-        8,
-        false,
-      );
+      const coreTube = this.createScaledTube(curve, ARC_CORE_RADIUS, 10);
+      const glowTube = this.createScaledTube(curve, ARC_GLOW_RADIUS, 8);
+      const haloTube = this.createScaledTube(curve, ARC_HALO_RADIUS, 8);
       const arcMaterials = this.arcMaterialSets[i % this.arcMaterialSets.length]!;
       const group = new THREE.Group();
-      const coreMesh = new THREE.Mesh(coreGeometry, arcMaterials.core);
-      const haloMesh = new THREE.Mesh(haloGeometry, arcMaterials.halo);
-      const glowMesh = new THREE.Mesh(glowGeometry, arcMaterials.glow);
+      const coreMesh = new THREE.Mesh(coreTube.geometry, arcMaterials.core);
+      const haloMesh = new THREE.Mesh(haloTube.geometry, arcMaterials.halo);
+      const glowMesh = new THREE.Mesh(glowTube.geometry, arcMaterials.glow);
       haloMesh.renderOrder = 5;
       glowMesh.renderOrder = 6;
       group.add(coreMesh, haloMesh, glowMesh);
@@ -2270,7 +3398,7 @@ export class GlobeRenderer {
 
       this.legs.push({
         group,
-        geometries: [coreGeometry, glowGeometry, haloGeometry],
+        tubes: [coreTube, glowTube, haloTube],
         arcFractions: buildArcFractions(from, to, peakAltitude),
       });
     }
@@ -2314,15 +3442,19 @@ export class GlobeRenderer {
       core.visible = false;
 
       this.pinsRoot.add(sprite, core);
-      this.pins.push({ sprite, core });
+      this.pins.push({ up, sprite, core });
     }
   }
 
   private updateLegs(frame: TimelineFrameState): void {
+    // All arcs share one thickness driven by the current camera distance so
+    // previous long-haul legs shrink with the active leg in close-up flight.
+    this.applyArcTubeScale(arcTubeScaleForCameraDistance(frame.cameraDistance));
+
     for (let i = 0; i < this.legs.length; i++) {
       const leg = this.legs[i];
       if (!leg) continue;
-      if (leg.geometries.length === 0) {
+      if (leg.tubes.length === 0) {
         leg.group.visible = false;
         continue;
       }
@@ -2339,7 +3471,8 @@ export class GlobeRenderer {
 
       if (completed || (active && segmentFraction > 0)) {
         leg.group.visible = true;
-        for (const geometry of leg.geometries) {
+        for (const tube of leg.tubes) {
+          const geometry = tube.geometry;
           const total = geometry.index ? geometry.index.count : 0;
           geometry.setDrawRange(0, Math.floor(total * segmentFraction));
         }
@@ -2353,8 +3486,8 @@ export class GlobeRenderer {
     const activeIndex = frame.activeStopIndex;
     const isStopPhase = frame.phase === "stop";
 
-    // While parked, the airliner itself marks the active stop; a beacon there
-    // would sit between the camera and wash the plane out.
+    // While parked, the vehicle itself marks the active stop; a beacon there
+    // would sit between the camera and wash the vehicle out.
     const hideActivePin = isStopPhase && frame.planePosition !== null;
     const activePinIndex = activeIndex >= 0 ? (this.pinIndexByStopIndex[activeIndex] ?? -1) : -1;
     const visitedPins = new Set<number>();
@@ -2364,6 +3497,16 @@ export class GlobeRenderer {
         if (pinIndex !== undefined && pinIndex >= 0) visitedPins.add(pinIndex);
       }
     }
+    // Keep pins visually constant whenever the camera comes inside the stop
+    // distance, including held close-ups between consecutive short stops.
+    const pinDepthComp = clamp((frame.cameraDistance - 1) / STOP_DEPTH, PIN_DEPTH_SCALE_MIN, 1);
+    // Pins float above the surface at orbital zoom, but their elevation would
+    // cause strong parallax against the route endpoints in close-ups.
+    const pinCloseLift =
+      1 - smoothstep(SHORT_LEG_CAMERA_DISTANCE, STOP_CAMERA_DISTANCE, frame.cameraDistance);
+    const pinCoreRadius = PIN_CORE_RADIUS + (1 + ARC_BASE_LIFT - PIN_CORE_RADIUS) * pinCloseLift;
+    const pinSpriteRadius =
+      PIN_SPRITE_RADIUS + (1 + ARC_BASE_LIFT - PIN_SPRITE_RADIUS) * pinCloseLift;
 
     for (let i = 0; i < this.pins.length; i++) {
       const pin = this.pins[i];
@@ -2378,10 +3521,13 @@ export class GlobeRenderer {
       const pinMaterials = this.pinMaterialSets[swatchIndex]!;
       pin.sprite.material = isActive ? pinMaterials.glowActive : pinMaterials.glowVisited;
       pin.core.material = isActive ? pinMaterials.coreActive : pinMaterials.coreVisited;
+      pin.sprite.position.copy(pin.up).multiplyScalar(pinSpriteRadius);
+      pin.core.position.copy(pin.up).multiplyScalar(pinCoreRadius);
 
       const pulse = isActive ? 1 + 0.1 * Math.sin(frame.pauseProgress * Math.PI * 4) : 1;
       const baseScale = isActive ? 0.046 : 0.034;
-      pin.sprite.scale.setScalar(baseScale * pulse);
+      pin.sprite.scale.setScalar(baseScale * pulse * pinDepthComp);
+      pin.core.scale.setScalar(pinDepthComp);
     }
 
     const activeStop = activeIndex >= 0 ? stops[activeIndex] : undefined;
@@ -2399,7 +3545,8 @@ export class GlobeRenderer {
         continue;
       }
       material.color.setHex(activeSwatch.halo);
-      const [x, y, z] = latLngToVec3(activeStop.lat, activeStop.lng, RIPPLE_RADIUS);
+      const rippleRadius = RIPPLE_RADIUS + (1 + ARC_BASE_LIFT - RIPPLE_RADIUS) * pinCloseLift;
+      const [x, y, z] = latLngToVec3(activeStop.lat, activeStop.lng, rippleRadius);
       this.tmpA.set(x, y, z);
       this.tmpB.copy(this.tmpA).normalize();
       mesh.position.copy(this.tmpA);
@@ -2407,7 +3554,7 @@ export class GlobeRenderer {
 
       const cycle = (((frame.pauseProgress * 2 + k * 0.5) % 1) + 1) % 1;
       const scale = 0.016 + cycle * 0.052;
-      mesh.scale.setScalar(scale);
+      mesh.scale.setScalar(scale * pinDepthComp);
       material.opacity = (1 - cycle) * (1 - cycle) * 0.62;
       mesh.visible = true;
     }
@@ -2435,13 +3582,51 @@ export class GlobeRenderer {
     if (!planePosition) {
       this.planeGroup.visible = false;
       this.shadowGroup.visible = false;
+      this.vehicleSprite.visible = false;
       return;
     }
+
+    const activeIndex = frame.activeStopIndex;
+    const activeStop = activeIndex >= 0 ? stops[activeIndex] : undefined;
+    const transport = activeStop ? stopTransport(activeStop) : "plane";
 
     const up = this.tmpA;
     const north = this.tmpB;
     const east = this.tmpC;
     this.computeSurfaceBasis(planePosition.lat, planePosition.lng, up, north, east);
+
+    const planeAltitude = Math.max(0, planePosition.altitude);
+    const apparentDepth = Math.max(VEHICLE_DEPTH_FLOOR, frame.cameraDistance - (1 + planeAltitude));
+    const from = frame.legIndex >= 0 ? stops[frame.legIndex] : undefined;
+    const to = frame.legIndex >= 0 ? stops[frame.legIndex + 1] : undefined;
+    const arcCoreRadius = ARC_CORE_RADIUS * this.arcTubeScale;
+
+    if (transport !== "plane") {
+      this.planeGroup.visible = false;
+      this.shadowGroup.visible = false;
+      this.vehicleSprite.material = this.getVehicleIconMaterial(transport);
+      const baseScale = clamp(
+        VEHICLE_ICON_APPARENT_SCALE * apparentDepth,
+        VEHICLE_ICON_MIN_SCALE,
+        VEHICLE_ICON_MAX_SCALE,
+      );
+      const pulse =
+        frame.phase === "stop" ? 1 + 0.08 * Math.sin(frame.pauseProgress * Math.PI * 4) : 1;
+      this.vehicleSprite.visible = true;
+      this.vehicleSprite.scale.setScalar(baseScale * pulse);
+      this.vehicleSprite.position
+        .copy(up)
+        .multiplyScalar(
+          1 +
+            planeAltitude +
+            ARC_BASE_LIFT +
+            arcCoreRadius +
+            baseScale * pulse * VEHICLE_ICON_ANCHOR_OFFSET,
+        );
+      return;
+    }
+
+    this.vehicleSprite.visible = false;
 
     const bearing = frame.planeBearingRad;
     const flatForward = this.tmpD
@@ -2451,10 +3636,8 @@ export class GlobeRenderer {
       .normalize();
 
     let forward = flatForward;
-    const from = frame.legIndex >= 0 ? stops[frame.legIndex] : undefined;
-    const to = frame.legIndex >= 0 ? stops[frame.legIndex + 1] : undefined;
     if (frame.phase === "flight" && from && to) {
-      const peakAltitude = legPeakAltitude(haversineDistanceKm(from, to));
+      const peakAltitude = peakAltitudeForLeg(haversineDistanceKm(from, to));
       const travel = clamp(frame.legTravelProgress, 0, 1);
       const epsilon = 0.003;
       const start = Math.max(0, travel - epsilon);
@@ -2469,20 +3652,21 @@ export class GlobeRenderer {
       }
     }
 
-    const planeAltitude = Math.max(0, planePosition.altitude);
-    const apparentDepth = Math.max(0.42, frame.cameraDistance - (1 + planeAltitude));
-    const scale = clamp(PLANE_APPARENT_SCALE * apparentDepth, 0.02, 0.11);
+    const scale = clamp(PLANE_APPARENT_SCALE * apparentDepth, PLANE_MIN_SCALE, 0.11);
 
     this.planeGroup.visible = true;
     this.planeGroup.scale.setScalar(scale);
     this.planeGroup.position
       .copy(up)
-      .multiplyScalar(1 + planeAltitude + ARC_BASE_LIFT + ARC_CORE_RADIUS + 0.102 * scale);
+      .multiplyScalar(1 + planeAltitude + ARC_BASE_LIFT + arcCoreRadius + 0.102 * scale);
     this.orientGroup(this.planeGroup, up, forward);
 
     this.shadowGroup.visible = true;
     this.shadowGroup.scale.setScalar(scale * 0.98);
-    this.shadowGroup.position.copy(up).multiplyScalar(SHADOW_RADIUS);
+    // Keep the surface shadow beneath the plane even when close-up scaling
+    // brings the parked aircraft below the old fixed shadow radius.
+    const shadowRadius = 1 + ARC_BASE_LIFT + arcCoreRadius - 0.0005;
+    this.shadowGroup.position.copy(up).multiplyScalar(shadowRadius);
     this.orientGroup(this.shadowGroup, up, flatForward);
   }
 }

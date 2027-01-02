@@ -1,5 +1,5 @@
-import type { ThemeMode, TimelineFrameState, TripStop } from "@/types";
-import { formatStopTime } from "@/types";
+import type { StopTransport, ThemeMode, TimelineFrameState, TripStop } from "@/types";
+import { formatStopTime, stopTransport } from "@/types";
 
 import type { ProjectedPoint } from "./globeRenderer";
 import { haversineDistanceKm } from "./timeline";
@@ -105,8 +105,41 @@ function joinedLabel(flag: string, label: string): string {
   return cleanLabel || cleanFlag;
 }
 
-function pluralize(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
+const LEG_TRANSPORT_COPY: Readonly<Record<StopTransport, { singular: string; plural: string }>> = {
+  plane: { singular: "flight", plural: "flights" },
+  car: { singular: "drive", plural: "drives" },
+  train: { singular: "train ride", plural: "train rides" },
+};
+
+interface LegCountSummary {
+  value: number;
+  label: string;
+}
+
+function summarizeLegs(stops: readonly TripStop[], completedLegs: number): LegCountSummary {
+  const maxLegs = Math.max(0, stops.length - 1);
+  const legCount = clamp(
+    Number.isFinite(completedLegs) ? Math.floor(completedLegs) : 0,
+    0,
+    maxLegs,
+  );
+  if (legCount === 0) return { value: 0, label: "legs" };
+
+  const counts: Record<StopTransport, number> = { plane: 0, car: 0, train: 0 };
+  for (let legIndex = 0; legIndex < legCount; legIndex++) {
+    const destination = stops[legIndex + 1];
+    if (destination) counts[stopTransport(destination)] += 1;
+  }
+
+  const present = (Object.keys(counts) as StopTransport[]).filter((mode) => counts[mode] > 0);
+  if (present.length === 1) {
+    const mode = present[0];
+    if (mode) {
+      const copy = LEG_TRANSPORT_COPY[mode];
+      return { value: legCount, label: legCount === 1 ? copy.singular : copy.plural };
+    }
+  }
+  return { value: legCount, label: legCount === 1 ? "leg" : "legs" };
 }
 
 // ── Scrims ──────────────────────────────────────────────────────────────────
@@ -167,6 +200,7 @@ interface DetailStackOptions {
 
 function buildStopModel(
   stop: TripStop,
+  stops: readonly TripStop[],
   completedLegs: number,
   distanceKm: number,
 ): DetailStackModel {
@@ -176,20 +210,20 @@ function buildStopModel(
   const isCityStop = stop.isCity && name.length > 0 && country.length > 0 && name !== country;
   const headline = isCityStop ? name : country || name;
   const countryLine = isCityStop ? country : "";
+  const legs = summarizeLegs(stops, completedLegs);
 
   return {
     flag: stop.flag.trim(),
     headline,
     countryLine,
     dateLabel: formatStopTime(stop),
-    statsText:
-      `${pluralize(completedLegs, "flight", "flights")} · ${formatDistanceKm(distanceKm)} km`.toUpperCase(),
+    statsText: `${legs.value} ${legs.label} · ${formatDistanceKm(distanceKm)} km`.toUpperCase(),
   };
 }
 
 interface OutroStats {
   countries: number;
-  flights: number;
+  legs: LegCountSummary;
   distanceKm: number;
 }
 
@@ -212,7 +246,7 @@ function computeOutroStats(stops: TripStop[], frame: TimelineFrameState): OutroS
 
   return {
     countries,
-    flights: Math.max(0, stops.length - 1),
+    legs: summarizeLegs(stops, stops.length - 1),
     distanceKm,
   };
 }
@@ -224,8 +258,8 @@ interface OutroModel {
   distanceText: string;
   countryValue: string;
   countryLabel: string;
-  flightValue: string;
-  flightLabel: string;
+  legValue: string;
+  legLabel: string;
 }
 
 const MAX_OUTRO_FLAGS = 10;
@@ -251,8 +285,8 @@ function buildOutroModel(title: string, stops: TripStop[], frame: TimelineFrameS
     distanceText: formatDistanceKm(stats.distanceKm),
     countryValue: String(stats.countries),
     countryLabel: stats.countries === 1 ? "country" : "countries",
-    flightValue: String(stats.flights),
-    flightLabel: stats.flights === 1 ? "flight" : "flights",
+    legValue: String(stats.legs.value),
+    legLabel: stats.legs.label,
   };
 }
 
@@ -909,6 +943,194 @@ function progressReveal(progress: number, start: number, end: number): number {
   return easeOutCubic(clamp((progress - start) / (end - start), 0, 1));
 }
 
+const TALL_SCRIPT_TITLE_RE =
+  /[\u1100-\u11ff\u2e80-\u2fff\u3000-\u303f\u3040-\u30ff\u3130-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]|[\u{20000}-\u{2fa1f}]/u;
+
+const OUTRO_TITLE_LINE_HEIGHT = 1.16;
+
+interface OutroTitleLayout {
+  lines: string[];
+  fontSize: number;
+  lineHeight: number;
+}
+
+interface OutroTitleToken {
+  text: string;
+  kind: "word" | "cjk" | "space";
+}
+
+let graphemeSegmenter: Intl.Segmenter | null | undefined;
+
+function splitGraphemes(text: string): string[] {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl !== "undefined" && "Segmenter" in Intl
+        ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+        : null;
+  }
+  if (graphemeSegmenter) {
+    return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+  }
+  return Array.from(text);
+}
+
+function tokenizeOutroTitle(text: string): OutroTitleToken[] {
+  const tokens: OutroTitleToken[] = [];
+  let word = "";
+  const flushWord = () => {
+    if (!word) return;
+    tokens.push({ text: word, kind: "word" });
+    word = "";
+  };
+
+  for (const grapheme of splitGraphemes(text)) {
+    if (/\s/u.test(grapheme)) {
+      flushWord();
+      const previous = tokens[tokens.length - 1];
+      if (previous?.kind === "space") previous.text += grapheme;
+      else tokens.push({ text: grapheme, kind: "space" });
+    } else if (TALL_SCRIPT_TITLE_RE.test(grapheme)) {
+      flushWord();
+      tokens.push({ text: grapheme, kind: "cjk" });
+    } else {
+      word += grapheme;
+    }
+  }
+  flushWord();
+  return tokens;
+}
+
+function wrapOutroTitleLines(
+  ctx: CanvasRenderingContext2D,
+  tokens: readonly OutroTitleToken[],
+  maxWidth: number,
+): string[] {
+  const measure = (value: string) => ctx.measureText(value).width;
+  const lines: string[] = [];
+  let current = "";
+  let currentWidth = 0;
+
+  const flush = () => {
+    const trimmed = current.trimEnd();
+    if (trimmed) lines.push(trimmed);
+    current = "";
+    currentWidth = 0;
+  };
+
+  const breakLongToken = (text: string) => {
+    let chunk = "";
+    let chunkWidth = 0;
+    for (const grapheme of splitGraphemes(text)) {
+      const graphemeWidth = measure(grapheme);
+      if (chunk && chunkWidth + graphemeWidth > maxWidth) {
+        lines.push(chunk);
+        chunk = grapheme;
+        chunkWidth = graphemeWidth;
+      } else {
+        chunk += grapheme;
+        chunkWidth += graphemeWidth;
+      }
+    }
+    current = chunk;
+    currentWidth = chunkWidth;
+  };
+
+  for (const token of tokens) {
+    const tokenWidth = measure(token.text);
+    if (token.kind === "space") {
+      if (!current) continue;
+      if (currentWidth + tokenWidth <= maxWidth) {
+        current += token.text;
+        currentWidth += tokenWidth;
+      } else {
+        flush();
+      }
+      continue;
+    }
+
+    if (current && currentWidth + tokenWidth > maxWidth) flush();
+
+    if (currentWidth + tokenWidth <= maxWidth) {
+      current += token.text;
+      currentWidth += tokenWidth;
+      continue;
+    }
+
+    flush();
+    breakLongToken(token.text);
+  }
+
+  flush();
+  return lines.length > 0 ? lines : [""];
+}
+
+function layoutOutroTitle(
+  ctx: CanvasRenderingContext2D,
+  title: string,
+  s: number,
+  maxWidth: number,
+  titleCenterY: number,
+  maxBottom: number,
+  hasFlags: boolean,
+): OutroTitleLayout {
+  const baseSize = 30 * s;
+  const softMinSize = 18 * s;
+  const hardMinSize = Math.min(softMinSize, Math.max(9 * s, 6));
+  const flagGap = 10 * s;
+  const flagHeight = 18 * s;
+  const titleTop = titleCenterY - baseSize / 2;
+
+  ctx.save();
+  setLetterSpacing(ctx, "0px");
+
+  ctx.font = fontString(800, baseSize);
+  if (ctx.measureText(title).width <= maxWidth) {
+    ctx.restore();
+    return {
+      lines: [title],
+      fontSize: baseSize,
+      lineHeight: baseSize * OUTRO_TITLE_LINE_HEIGHT,
+    };
+  }
+
+  const tokens = tokenizeOutroTitle(title);
+
+  const evaluate = (size: number) => {
+    ctx.font = fontString(800, size);
+    const lines = wrapOutroTitleLines(ctx, tokens, maxWidth);
+    const lineHeight = size * OUTRO_TITLE_LINE_HEIGHT;
+    const firstLineCenterY = titleTop + lineHeight / 2;
+    const lastLineCenterY = firstLineCenterY + (lines.length - 1) * lineHeight;
+    const titleBottom = lastLineCenterY + size * 0.5;
+    const contentBottom = hasFlags ? titleBottom + flagGap + flagHeight : titleBottom;
+    return { lines, fontSize: size, lineHeight, fits: contentBottom <= maxBottom };
+  };
+
+  let layout = evaluate(baseSize);
+  if (!layout.fits) {
+    for (let size = baseSize - s; size >= softMinSize - 1e-6; size -= s) {
+      layout = evaluate(size);
+      if (layout.fits) break;
+    }
+    if (!layout.fits) {
+      for (let size = softMinSize - 0.5 * s; size >= hardMinSize; size -= 0.5 * s) {
+        layout = evaluate(size);
+        if (layout.fits) break;
+      }
+    }
+  }
+
+  ctx.restore();
+  return { lines: layout.lines, fontSize: layout.fontSize, lineHeight: layout.lineHeight };
+}
+
+interface OutroTitleLayoutCacheEntry {
+  key: string;
+  layout: OutroTitleLayout;
+}
+
+const outroTitleLayoutCaches = new WeakMap<CanvasRenderingContext2D, OutroTitleLayoutCacheEntry>();
+
 function drawOutroHeader(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -922,7 +1144,30 @@ function drawOutroHeader(
   const titleReveal = progressReveal(progress, 0.06, 0.32);
   const flagsReveal = progressReveal(progress, 0.14, 0.4);
   const titleCenterY = height * 0.145;
-  const titleSize = fitFontSize(ctx, model.title, 800, 30 * s, 18 * s, maxWidth);
+  const maxBottom = height * 0.82 - 36 * s;
+  const hasFlags = model.flags.length > 0 || model.overflowFlags > 0;
+  const cacheKey = `${model.title}\u0000${s}\u0000${maxWidth}\u0000${titleCenterY}\u0000${maxBottom}\u0000${hasFlags ? 1 : 0}`;
+  const cached = outroTitleLayoutCaches.get(ctx);
+  let titleLayout: OutroTitleLayout;
+  if (cached?.key === cacheKey) {
+    titleLayout = cached.layout;
+  } else {
+    titleLayout = layoutOutroTitle(
+      ctx,
+      model.title,
+      s,
+      maxWidth,
+      titleCenterY,
+      maxBottom,
+      hasFlags,
+    );
+    outroTitleLayoutCaches.set(ctx, { key: cacheKey, layout: titleLayout });
+  }
+  const { lines, fontSize: titleSize, lineHeight: titleLineHeight } = titleLayout;
+  const isSingleLine = lines.length === 1;
+  const titleBlockTop = titleCenterY - 15 * s;
+  const firstLineCenterY = isSingleLine ? titleCenterY : titleBlockTop + titleLineHeight / 2;
+  const lastLineCenterY = firstLineCenterY + (lines.length - 1) * titleLineHeight;
 
   if (titleReveal > 0.001) {
     ctx.save();
@@ -934,7 +1179,11 @@ function drawOutroHeader(
     ctx.textBaseline = "middle";
     applyTextShadow(ctx, s);
     ctx.fillStyle = "#FFFFFF";
-    ctx.fillText(model.title, centerX, titleCenterY, maxWidth);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line) continue;
+      ctx.fillText(line, centerX, firstLineCenterY + i * titleLineHeight);
+    }
     ctx.restore();
   }
 
@@ -975,7 +1224,7 @@ function drawOutroHeader(
     row = measureRow(flagSize, overflowSize, gap);
   }
 
-  const flagCenterY = titleCenterY + titleSize * 0.5 + 10 * s + flagSize * 0.5;
+  const flagCenterY = lastLineCenterY + titleSize * 0.5 + 10 * s + flagSize * 0.5;
 
   ctx.save();
   ctx.globalAlpha = flagsReveal;
@@ -1020,9 +1269,9 @@ function drawOutroStatsStrip(
   if (progress <= 0.19) return;
 
   const columns: OutroStatColumn[] = [
-    { value: model.distanceText, label: "km flown" },
+    { value: model.distanceText, label: "km traveled" },
     { value: model.countryValue, label: model.countryLabel },
-    { value: model.flightValue, label: model.flightLabel },
+    { value: model.legValue, label: model.legLabel },
   ];
   const centerX = width / 2;
   const stripCenterY = height * 0.82;
@@ -1161,7 +1410,12 @@ export function renderHudOverlay(
 
     drawBottomScrim(ctx, width, height, stopAlpha);
 
-    const model = buildStopModel(activeStop, frame.completedLegs, frame.cumulativeDistanceKm);
+    const model = buildStopModel(
+      activeStop,
+      stops,
+      frame.completedLegs,
+      frame.cumulativeDistanceKm,
+    );
     drawDetailStack(ctx, width, height, s, model, {
       alpha: stopAlpha,
       detailAlpha: stopAlpha,
@@ -1190,7 +1444,12 @@ export function renderHudOverlay(
 
     drawBottomScrim(ctx, width, height, baseAlpha);
 
-    const model = buildStopModel(activeStop, frame.completedLegs, frame.cumulativeDistanceKm);
+    const model = buildStopModel(
+      activeStop,
+      stops,
+      frame.completedLegs,
+      frame.cumulativeDistanceKm,
+    );
 
     if (baseAlpha > 0.001) {
       drawDetailStack(ctx, width, height, s, model, {
