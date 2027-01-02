@@ -927,7 +927,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
         </div>
       </header>
 
-      <main className="relative z-10 flex flex-1 flex-col pb-4 xl:pb-1">
+      <main className="relative z-10 flex flex-1 flex-col pb-6">
         <svg
           aria-hidden
           viewBox="0 0 1440 900"
