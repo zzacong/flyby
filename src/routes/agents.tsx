@@ -55,7 +55,7 @@ const STEPS: readonly { n: string; title: string; body: string }[] = [
   {
     n: "01",
     title: "Copy the prompt",
-    body: "Paste it into ChatGPT, Claude, or any agent, then fill in your stops and dates where marked.",
+    body: "Paste it into ChatGPT, Claude, or any agent—in a new chat or at the end of a trip-planning thread.",
   },
   {
     n: "02",
@@ -170,9 +170,9 @@ function AgentsPage() {
               </p>
             </div>
             <p className="mt-3 max-w-2xl text-[12.5px] leading-snug font-semibold text-ink/65">
-              Replace the two placeholder lines under “My itinerary” before sending. The prompt is
-              self-contained, so the agent can build a valid link even if it cannot browse the web.
-              If it can fetch URLs, point it at{" "}
+              Paste it as-is into a new chat (the agent will ask for your stops) or at the end of an
+              existing trip-planning chat. The prompt is self-contained, so the agent can build a
+              valid link or JSON even if it cannot browse the web. If it can fetch URLs, it can use{" "}
               <code className="font-dm-mono text-[0.92em] text-ink/80">/places.json</code> or{" "}
               <code className="font-dm-mono text-[0.92em] text-ink/80">/llms.txt</code> for the full
               place index and spec.
