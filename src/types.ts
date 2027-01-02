@@ -86,6 +86,8 @@ export interface TripStop {
   month?: number;
   /** e.g. 2026, optional. */
   year?: number;
+  /** Per-destination toggle; omitted means true (return home after this stop). */
+  roundTrip?: boolean;
 }
 
 const MONTH_NAMES = [

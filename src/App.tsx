@@ -16,6 +16,7 @@ import {
   type DeviceInfo,
 } from "@/lib/exportDelivery";
 import { useTripStore } from "@/store/useTripStore";
+import { buildRoutePlan } from "@/trip/route";
 import { parseTripInput } from "@/trip/spec";
 
 import { EXPORT_RESOLUTIONS, type TripTimeline } from "./types";
@@ -63,12 +64,20 @@ function activeStopIndexAt(timeline: TripTimeline, timeSec: number): number {
 
 export default function App() {
   const stops = useTripStore((state) => state.stops);
+  const home = useTripStore((state) => state.home);
   const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
 
+  const routePlan = useMemo(() => buildRoutePlan(stops, home), [stops, home]);
+  const routePlanRef = useRef(routePlan);
   const timelineRef = useRef<TripTimeline | null>(null);
-  const timeline = useMemo(() => buildTimeline(stops, pace, speedScale), [stops, pace, speedScale]);
+  const timeline = useMemo(
+    () => buildTimeline(routePlan.stops, pace, speedScale),
+    [routePlan.stops, pace, speedScale],
+  );
   // Latest-ref pattern keeps handlers stable; effect hooks are disallowed by lint.
+  // oxlint-disable-next-line react/refs
+  routePlanRef.current = routePlan;
   // oxlint-disable-next-line react/refs
   timelineRef.current = timeline;
   const total = timeline.totalDurationSec;
@@ -95,10 +104,10 @@ export default function App() {
   }
 
   const safeTime = total > 0 ? Math.min(Math.max(timeSec, 0), total) : 0;
-  const activeStopIndex = useMemo(
-    () => activeStopIndexAt(timeline, safeTime),
-    [timeline, safeTime],
-  );
+  const activeStopIndex = useMemo(() => {
+    const playbackStopIndex = activeStopIndexAt(timeline, safeTime);
+    return routePlan.destinationIndexByStopIndex[playbackStopIndex] ?? -1;
+  }, [routePlan, timeline, safeTime]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -205,8 +214,10 @@ export default function App() {
     [showToast],
   );
 
-  const handleSelectStop = useCallback((index: number) => {
-    const start = timelineRef.current?.stopStartTimes[index];
+  const handleSelectStop = useCallback((destinationIndex: number) => {
+    const playbackIndex = routePlanRef.current.stopIndexByDestinationIndex[destinationIndex];
+    if (playbackIndex === undefined) return;
+    const start = timelineRef.current?.stopStartTimes[playbackIndex];
     if (start === undefined) return;
     setPlaying(false);
     setTimeSec(start);
@@ -220,6 +231,7 @@ export default function App() {
     const {
       title,
       stops: latestStops,
+      home: latestHome,
       theme,
       pace: latestPace,
       speedScale: latestSpeedScale,
@@ -243,6 +255,7 @@ export default function App() {
       const result = await exportTripToMp4({
         title: title.trim() || "Untitled trip",
         stops: latestStops,
+        home: latestHome,
         theme,
         pace: latestPace,
         speedScale: latestSpeedScale,

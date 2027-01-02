@@ -32,6 +32,7 @@ export function TripTransferDialog({
 }: TripTransferDialogProps) {
   const title = useTripStore((state) => state.title);
   const stops = useTripStore((state) => state.stops);
+  const home = useTripStore((state) => state.home);
   const theme = useTripStore((state) => state.theme);
   const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
@@ -41,6 +42,7 @@ export function TripTransferDialog({
   const spec = tripSpecFromState({
     title,
     stops,
+    home,
     theme,
     pace,
     speedScale,
@@ -155,8 +157,8 @@ export function TripTransferDialog({
             </button>
           </div>
           <p className="mt-2 text-[12px] leading-snug font-semibold text-ink/60">
-            Opening this link loads this exact trip — stops, title, look, pace, and export settings
-            — ready to export.
+            Opening this link loads this exact trip — home city, stops, title, look, pace, and
+            export settings — ready to export.
           </p>
         </div>
 

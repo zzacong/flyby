@@ -16,6 +16,7 @@ The 14-second silent how-to above and a 10-second hype montage — in both 16:9 
 - **Visited Country Highlighting**: Highlights each visited country as a glowing filled polygon using `world-atlas` 50m TopoJSON.
 - **Dynamic Camera & Flight Choreography**: Zooms in closely on each stop pause (displaying the city pill, leg distance, country flag, and optional month/year), zooms out to orbital altitude while tracking a 3D airliner along a progressively drawn great-circle trail, and pulls back for an outro summary.
 - **Dynamic Video Duration**: Video length automatically scales to your route length and selected pace (**Snappy**, **Normal**, or **Cinematic**).
+- **Home City & Per-Stop Round Trips**: Set a home city to fly out from, then toggle round-trip back home on or off for each destination (for example Penang → Melbourne → Penang → Tokyo → Penang). Turn a stop's toggle off to continue straight from it to the next stop.
 - **Offline Location Autocomplete**: Bundled index of 224 countries and 1,649 major world cities—instant search with zero geocoding API keys.
 - **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` or `1440×2560` H.264 `.mp4` encoding at 30 or 60 fps via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
 - **Editable Ending Title**: The trip heading is an inline-editable field; whatever you type becomes the title card on your reel's ending scene and the trip label on each stop.
@@ -70,8 +71,8 @@ A trip can be shared as a URL (`/?trip=<base64url(JSON)>`) or as raw JSON. Openi
 ```
 
 - `place` accepts a label (`"Lisbon, Portugal"`), a name or alias when unambiguous, or an id (`"city:pt:lisbon"`, `"country:jp"`). Ambiguous names must include the country (for example `"Granada, Spain"` instead of `"Granada"`).
-- Stops can be plain place strings or objects with optional `month` (1–12) and `year`.
-- `title`, `theme`, `pace`, `fps`, and `resolution` are optional. `speedScale` overrides the pace preset (0.5–4).
+- Stops can be plain place strings or objects with optional `month` (1–12), `year`, and `roundTrip`.
+- `title`, `theme`, `pace`, `fps`, `resolution`, and `home` are optional. `speedScale` overrides the pace preset (0.5–4). `home` is a place string for the home city. Each stop's `roundTrip` defaults to `true` and flies back to `home` after that stop; set `"roundTrip": false` on a stop to continue straight from it to the next stop.
 - `public/places.json` is the bundled place index (id, label, country, coordinates, aliases). Run `pnpm places` after changing `src/data/locations.ts`; the production build fails if the index is stale.
 - Opening a share link loads the trip into the studio and clears the link params from the address bar. Later edits stay in this browser's `localStorage`; use **Copy link** or **Share / import** to get a fresh `?trip=` link for the current trip.
 - Older `?stops=...&title=...&theme=...&speed=...` links still open and can be pasted into the import box. That format did not store pace, FPS, or resolution, so those settings use defaults.
