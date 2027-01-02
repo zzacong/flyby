@@ -125,6 +125,9 @@ const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = 
 
 const EXPORT_HIGH_RES_WIDTH = 1200;
 
+const EARTH_TEXTURE_LOAD_ATTEMPTS = 3;
+const EARTH_TEXTURE_RETRY_DELAY_MS = 300;
+
 // ── Small math helpers ──────────────────────────────────────────────────────
 
 function clamp(value: number, min: number, max: number): number {
@@ -1616,6 +1619,7 @@ export class GlobeRenderer {
   private cssHeight: number;
   private pixelRatio: number;
   private disposed = false;
+  private readonly loadAbortController = new AbortController();
   private currentTheme: ThemeMode | null = null;
   private highlightKey: string | null = null;
   private lastHighlightTheme: ThemeMode | null = null;
@@ -2256,6 +2260,12 @@ export class GlobeRenderer {
     // it lazily once the camera actually approaches a close-up.
     if (this.selfManagedCanvas) tasks.push(loadLocalDetailPolygons());
     return Promise.all(tasks).then(() => {
+      if (this.disposed) return;
+      if (this.selfManagedCanvas && (!this.activeEarthTexture || this.activeEarthTheme !== theme)) {
+        throw new Error(
+          "Could not load the Earth imagery for this export. Check your connection and try again.",
+        );
+      }
       this.releasePreloadedExcept(theme);
     });
   }
@@ -2338,6 +2348,7 @@ export class GlobeRenderer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.loadAbortController.abort();
 
     this.earthLoadSeq += 1;
     this.pendingEarthPromise = null;
@@ -2391,40 +2402,71 @@ export class GlobeRenderer {
     colorSpace: THREE.ColorSpace,
     source?: { width: number; height: number },
   ): Promise<THREE.Texture | null> {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const blob = await response.blob();
-      let texture: THREE.Texture | null = null;
-      if (typeof createImageBitmap === "function") {
-        try {
-          const bitmap = await this.decodeImageBitmap(blob, source);
-          texture = new THREE.Texture(bitmap);
-          texture.addEventListener("dispose", () => bitmap.close());
-        } catch {
-          // Engines without imageOrientation support fall back to an image element.
+    for (let attempt = 1; attempt <= EARTH_TEXTURE_LOAD_ATTEMPTS; attempt += 1) {
+      if (this.disposed) return null;
+      try {
+        return await this.loadImageTextureOnce(url, colorSpace, source);
+      } catch (error: unknown) {
+        if (this.disposed) return null;
+        if (attempt === EARTH_TEXTURE_LOAD_ATTEMPTS) {
+          console.warn(`Flyby: could not load texture ${url}.`, error);
+          return null;
         }
+        await this.waitForRetry(EARTH_TEXTURE_RETRY_DELAY_MS * attempt);
       }
-      if (!texture) {
-        const image = await this.loadImageElement(blob);
-        const clampedCanvas = this.clampImageToMaxTextureSize(image);
-        texture = clampedCanvas ? new THREE.CanvasTexture(clampedCanvas) : new THREE.Texture(image);
+    }
+    return null;
+  }
+
+  private waitForRetry(ms: number): Promise<void> {
+    const signal = this.loadAbortController.signal;
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = (): void => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      timer = setTimeout(finish, ms);
+      signal.addEventListener("abort", finish, { once: true });
+    });
+  }
+
+  private async loadImageTextureOnce(
+    url: string,
+    colorSpace: THREE.ColorSpace,
+    source?: { width: number; height: number },
+  ): Promise<THREE.Texture | null> {
+    const response = await fetch(url, { signal: this.loadAbortController.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    let texture: THREE.Texture | null = null;
+    if (typeof createImageBitmap === "function") {
+      try {
+        const bitmap = await this.decodeImageBitmap(blob, source);
+        texture = new THREE.Texture(bitmap);
+        texture.addEventListener("dispose", () => bitmap.close());
+      } catch {
+        // Engines without imageOrientation support fall back to an image element.
       }
-      if (this.disposed) {
-        texture.dispose();
-        return null;
-      }
-      texture.colorSpace = colorSpace;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      texture.generateMipmaps = true;
-      texture.anisotropy = this.maxAnisotropy;
-      texture.needsUpdate = true;
-      return texture;
-    } catch (error: unknown) {
-      console.warn(`Flyby: could not load texture ${url}.`, error);
+    }
+    if (!texture) {
+      const image = await this.loadImageElement(blob);
+      const clampedCanvas = this.clampImageToMaxTextureSize(image);
+      texture = clampedCanvas ? new THREE.CanvasTexture(clampedCanvas) : new THREE.Texture(image);
+    }
+    if (this.disposed) {
+      texture.dispose();
       return null;
     }
+    texture.colorSpace = colorSpace;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = this.maxAnisotropy;
+    texture.needsUpdate = true;
+    return texture;
   }
 
   private async decodeImageBitmap(
