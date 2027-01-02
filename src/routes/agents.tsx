@@ -42,7 +42,7 @@ const SPEC_ROWS: readonly { field: string; type: string; notes: string }[] = [
     notes: "Optional 0.5–4. Rounds to one decimal and overrides the pace preset.",
   },
   { field: "fps", type: "30 | 60", notes: "Defaults to 30." },
-  { field: "resolution", type: '"1080p" | "1440p"', notes: "Defaults to 1080p." },
+  { field: "resolution", type: '"1080p"', notes: "Optional; exports are fixed at 1080p." },
   {
     field: "home",
     type: "string",

@@ -15,10 +15,10 @@ Domain vocabulary used across Flyby's engine, store, and UI.
   - `outro` — Orbital pull-back framing all visited countries and completed trails alongside trip summary stats.
   - `empty` — No stops in the itinerary.
 - **Look (`ThemeMode`)**: Globe visual theme—`"daylight"` (NASA Blue Marble) or `"night"` (NASA Black Marble city lights).
-- **Earth texture quality (`EarthTextureQuality`)**: `low` is the 2K map shown first in preview; `sharp` is the device-selected preview tier (4K or 8K for previews; 8K for 1080p exports, 12K daylight / 13K night for 1440p exports). Previews start low and upgrade in the background; exports load their target tier directly. Data-saver mode stays at 2K and very low-memory devices cap previews at 4K.
+- **Earth texture quality (`EarthTextureQuality`)**: `low` is the 2K map shown first in preview; `sharp` is the device-selected preview tier (4K or 8K for previews; 8K for exports). Previews start low and upgrade in the background; exports load their target tier directly. Data-saver mode stays at 2K and very low-memory devices cap previews at 4K.
 - **Close-up map detail**: Fade-in layer active when the camera zooms inside the standard stop distance. It blends object-space micro-detail, a locally rasterized `world-atlas` 10m land/border overlay (red = land, green = country border), and the current theme's border tint over the satellite map, while fading out the coarse global visited-country highlight overlay.
 - **Pace (`PaceMode`)**: Global playback speed multiplier—`"snappy"`, `"normal"`, or `"cinematic"`.
 - **Highlight layer**: The concentric transparent sphere (`CanvasTexture`) in `GlobeRenderer` that paints visited country polygons from `world-atlas` 50m TopoJSON.
 - **ISO numeric (`isoNumeric`)**: Zero-padded 3-digit ISO 3166-1 numeric code (e.g. `"392"` for Japan) linking a `LocationOption`/`TripStop` to its `world-atlas` polygon.
 - **Safe zone**: Preview-only dashed guides marking Instagram Reels top (14%), bottom (24%), and right-side (16%) UI chrome. Never baked into exported video.
-- **Deterministic export**: Offline frame-by-frame encoding (`1080×1920` or `1440×2560`, 30 or 60 fps) via WebCodecs + `mp4-muxer` that steps `t` explicitly rather than recording in real time.
+- **Deterministic export**: Offline frame-by-frame encoding (`1080×1920`, 30 or 60 fps) via WebCodecs + `mp4-muxer` that steps `t` explicitly rather than recording in real time.

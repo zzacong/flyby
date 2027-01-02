@@ -94,7 +94,7 @@ interface EarthThemeTextureSet {
 }
 
 // Preview starts from the 2K map and upgrades to the sharpest tier the GPU can hold.
-// Exports request a sharper tier that matches the output size instead of starting low.
+// Exports request the 8K tier directly instead of starting low.
 const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = {
   daylight: {
     low: { url: "/textures/earth-day-2k.webp", width: 2048, height: 1024 },
@@ -103,7 +103,6 @@ const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = 
       { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
     ],
     exportSharp: [
-      { url: "/textures/earth-day-12k.webp", width: 12288, height: 6144 },
       { url: "/textures/earth-day-8k.webp", width: 8192, height: 4096 },
       { url: "/textures/earth-day-4k.webp", width: 4096, height: 2048 },
     ],
@@ -115,7 +114,6 @@ const EARTH_THEME_TEXTURES: Readonly<Record<ThemeMode, EarthThemeTextureSet>> = 
       { url: "/textures/earth-night-4k.webp", width: 4096, height: 2048 },
     ],
     exportSharp: [
-      { url: "/textures/earth-night-13k.webp", width: 13500, height: 6750 },
       { url: "/textures/earth-night-8k.webp", width: 8192, height: 4096 },
       { url: "/textures/earth-night-4k.webp", width: 4096, height: 2048 },
     ],
@@ -1609,7 +1607,6 @@ export class GlobeRenderer {
   private readonly maxAnisotropy: number;
   private readonly selfManagedCanvas: boolean;
   private readonly previewSharpMaxEdge: number;
-  private readonly exportSharpMaxEdge: number;
   private readonly onEarthStatus?: (status: EarthTextureStatus) => void;
 
   private cssWidth: number;
@@ -1799,9 +1796,6 @@ export class GlobeRenderer {
         : lowMemory
           ? Math.min(this.maxTextureSize, 4096)
           : this.maxTextureSize;
-    // 1080p exports stay at 8K to keep decode/GPU memory modest; 1440p uses 12K/13K.
-    this.exportSharpMaxEdge =
-      width >= 1440 || height >= 2560 ? this.maxTextureSize : Math.min(this.maxTextureSize, 8192);
 
     this.localDetailCanvas = document.createElement("canvas");
     this.localDetailCanvas.width = LOCAL_DETAIL_CANVAS_SIZE;
@@ -2557,7 +2551,7 @@ export class GlobeRenderer {
     if (this.selfManagedCanvas) {
       return (
         set.exportSharp.find(
-          (source) => Math.max(source.width, source.height) <= this.exportSharpMaxEdge,
+          (source) => Math.max(source.width, source.height) <= this.maxTextureSize,
         ) ?? null
       );
     }

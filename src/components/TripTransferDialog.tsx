@@ -36,7 +36,6 @@ export function TripTransferDialog({
   const theme = useTripStore((state) => state.theme);
   const pace = useTripStore((state) => state.pace);
   const speedScale = useTripStore((state) => state.speedScale);
-  const exportResolution = useTripStore((state) => state.exportResolution);
   const exportFps = useTripStore((state) => state.exportFps);
 
   const spec = tripSpecFromState({
@@ -46,7 +45,6 @@ export function TripTransferDialog({
     theme,
     pace,
     speedScale,
-    exportResolution,
     exportFps,
   });
   const json = tripSpecToJson(spec);

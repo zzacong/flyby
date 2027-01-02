@@ -237,7 +237,6 @@ export default function App() {
       theme,
       pace: latestPace,
       speedScale: latestSpeedScale,
-      exportResolution,
       exportFps,
     } = useTripStore.getState();
     if (abortRef.current || latestStops.length === 0) return;
@@ -267,7 +266,7 @@ export default function App() {
         requestAnimationFrame(() => requestAnimationFrame(finish));
         window.setTimeout(finish, 200);
       });
-      const { width, height } = EXPORT_RESOLUTIONS[exportResolution];
+      const { width, height } = EXPORT_RESOLUTIONS["1080p"];
       const result = await exportTripToMp4({
         title: title.trim() || "Untitled trip",
         stops: latestStops,

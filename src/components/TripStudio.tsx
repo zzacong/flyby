@@ -39,7 +39,6 @@ import {
   SPEED_SCALE_MIN,
   stopTransport,
   type ExportFps,
-  type ExportResolution,
   type LocationOption,
   type PaceMode,
   type StopTransport,
@@ -73,11 +72,6 @@ const PACE_OPTIONS: readonly { value: PaceMode; label: string }[] = [
   { value: "snappy", label: "Snappy" },
   { value: "normal", label: "Normal" },
   { value: "cinematic", label: "Cinematic" },
-];
-
-const RESOLUTION_OPTIONS: readonly { value: ExportResolution; label: string }[] = [
-  { value: "1080p", label: "1080p" },
-  { value: "1440p", label: "1440p" },
 ];
 
 const FPS_OPTIONS: readonly { value: ExportFps; label: string }[] = EXPORT_FPS_OPTIONS.map(
@@ -854,8 +848,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
   const editor = useItineraryEditor(model.timeline, model.onSelectStop, model.onExport);
   const { total, togglePlay } = usePlayback(model);
   const scrubber = useScrubberSync();
-  const { stops, home, theme, speedScale, showSafeZones, exportResolution, exportFps, timeline } =
-    editor;
+  const { stops, home, theme, speedScale, showSafeZones, exportFps, timeline } = editor;
   const activeStopIndex = model.activeStopIndex;
   const stopCount = stops.length;
   const commonTransport = sharedStopTransport(stops);
@@ -865,7 +858,7 @@ export function TripStudio({ model }: { model: StudioModel }) {
     ((clampSpeedScale(speedScale) - SPEED_SCALE_MIN) / (SPEED_SCALE_MAX - SPEED_SCALE_MIN)) * 100;
   const clampedPercent = Math.max(0, Math.min(100, Math.round(model.exportPercent)));
   const activePace = paceForSpeedScale(speedScale);
-  const resolution = EXPORT_RESOLUTIONS[exportResolution];
+  const resolution = EXPORT_RESOLUTIONS["1080p"];
   const rangeStyle = {
     "--range-progress": `${speedProgress}%`,
   } as CSSProperties;
@@ -1263,32 +1256,6 @@ export function TripStudio({ model }: { model: StudioModel }) {
                 inert={model.exporting}
                 className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-ink/14 pt-2.5"
               >
-                <div className="flex items-center gap-2">
-                  <span className={KIT_LABEL}>Quality</span>
-                  <div role="group" aria-label="Export resolution" className={KIT_SEGMENT_GROUP}>
-                    {RESOLUTION_OPTIONS.map((option) => {
-                      const pressed = exportResolution === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          aria-pressed={pressed}
-                          disabled={model.exporting}
-                          onClick={() => editor.setExportResolution(option.value)}
-                          className={cn(
-                            "h-7 rounded-full px-2.5 text-[11.5px] leading-none font-bold whitespace-nowrap transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:cursor-not-allowed disabled:opacity-45",
-                            pressed
-                              ? "bg-ink text-white"
-                              : "text-ink/65 hover:bg-sun/55 hover:text-ink",
-                          )}
-                        >
-                          {option.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 <div className="flex items-center gap-2">
                   <span className={KIT_LABEL}>FPS</span>
                   <div role="group" aria-label="Export frame rate" className={KIT_SEGMENT_GROUP}>

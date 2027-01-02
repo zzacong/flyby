@@ -2,14 +2,13 @@ export type ThemeMode = "daylight" | "night";
 
 export type PaceMode = "snappy" | "normal" | "cinematic";
 
-export type ExportResolution = "1080p" | "1440p";
+export type ExportResolution = "1080p";
 export type ExportFps = 30 | 60;
 
 export const EXPORT_RESOLUTIONS: Readonly<
   Record<ExportResolution, { width: number; height: number; label: string }>
 > = {
   "1080p": { width: 1080, height: 1920, label: "1080p" },
-  "1440p": { width: 1440, height: 2560, label: "1440p" },
 };
 
 export const EXPORT_FPS_OPTIONS: readonly ExportFps[] = [30, 60];

@@ -398,7 +398,6 @@ export function useItineraryEditor(
   const theme = useTripStore((state) => state.theme);
   const speedScale = useTripStore((state) => state.speedScale);
   const showSafeZones = useTripStore((state) => state.showSafeZones);
-  const exportResolution = useTripStore((state) => state.exportResolution);
   const exportFps = useTripStore((state) => state.exportFps);
   const addStop = useTripStore((state) => state.addStop);
   const removeStop = useTripStore((state) => state.removeStop);
@@ -413,7 +412,6 @@ export function useItineraryEditor(
   const setPace = useTripStore((state) => state.setPace);
   const setSpeedScale = useTripStore((state) => state.setSpeedScale);
   const setShowSafeZones = useTripStore((state) => state.setShowSafeZones);
-  const setExportResolution = useTripStore((state) => state.setExportResolution);
   const setExportFps = useTripStore((state) => state.setExportFps);
   const loadSample = useTripStore((state) => state.loadSample);
   const clearStops = useTripStore((state) => state.clearStops);
@@ -609,7 +607,6 @@ export function useItineraryEditor(
     theme,
     speedScale,
     showSafeZones,
-    exportResolution,
     exportFps,
     setHome,
     setStopRoundTrip,
@@ -617,7 +614,6 @@ export function useItineraryEditor(
     setPace,
     setSpeedScale,
     setShowSafeZones,
-    setExportResolution,
     setExportFps,
     editingId,
     transportEditingId,

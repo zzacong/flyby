@@ -15,7 +15,6 @@ import {
 } from "@/types";
 import type {
   ExportFps,
-  ExportResolution,
   LocationOption,
   PaceMode,
   StopTransport,
@@ -33,7 +32,6 @@ export interface TripStore {
   pace: PaceMode;
   speedScale: number;
   showSafeZones: boolean;
-  exportResolution: ExportResolution;
   exportFps: ExportFps;
   setTitle: (title: string) => void;
   setHome: (location: LocationOption | null) => void;
@@ -49,7 +47,6 @@ export interface TripStore {
   setPace: (pace: PaceMode) => void;
   setSpeedScale: (scale: number) => void;
   setShowSafeZones: (show: boolean) => void;
-  setExportResolution: (resolution: ExportResolution) => void;
   setExportFps: (fps: ExportFps) => void;
   applyTrip: (trip: ResolvedTrip) => void;
   loadSample: () => void;
@@ -85,7 +82,6 @@ export const useTripStore = create<TripStore>()(
       pace: "normal",
       speedScale: 1,
       showSafeZones: false,
-      exportResolution: "1080p",
       exportFps: 30,
 
       setTitle: (title) => set({ title }),
@@ -229,7 +225,6 @@ export const useTripStore = create<TripStore>()(
         set((state) => ({ speedScale: next, pace: matched ?? state.pace }));
       },
       setShowSafeZones: (showSafeZones) => set({ showSafeZones }),
-      setExportResolution: (exportResolution) => set({ exportResolution }),
       setExportFps: (exportFps) => set({ exportFps }),
 
       applyTrip: (trip) =>
@@ -258,7 +253,6 @@ export const useTripStore = create<TripStore>()(
           theme: trip.theme,
           pace: trip.pace,
           speedScale: trip.speedScale,
-          exportResolution: trip.exportResolution,
           exportFps: trip.exportFps,
         }),
 
@@ -284,7 +278,6 @@ export const useTripStore = create<TripStore>()(
         theme: state.theme,
         pace: state.pace,
         speedScale: state.speedScale,
-        exportResolution: state.exportResolution,
         exportFps: state.exportFps,
       }),
     },
