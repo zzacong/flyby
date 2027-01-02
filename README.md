@@ -1,8 +1,8 @@
 # Flyby
 
-A free, browser-based **travel reel maker** that turns your trip into an **Instagram Reel-ready 9:16 flight video** on a 3D satellite Earth globe.
+A free, browser-based **travel reel maker** that turns your trip into an **Instagram Reel-ready 9:16 travel video** on a 3D satellite Earth globe.
 
-Add your ordered list of countries and cities (with optional month/year labels), edit the ending title card, preview the animated flight reel live, and export a smooth `1080×1920` H.264 `.mp4` directly in your browser—no account, no backend, and no server rendering fees.
+Add your ordered list of countries and cities (with optional month/year labels), edit the ending title card, preview the animated travel reel live, and export a smooth `1080×1920` H.264 `.mp4` directly in your browser—no account, no backend, and no server rendering fees.
 
 ## See it in action
 
@@ -14,14 +14,14 @@ The 14-second silent how-to above and a 10-second hype montage — in both 16:9 
 
 - **Realistic 3D Satellite Globe (Daylight & Night)**: Locally bundled NASA Blue Marble and Black Marble textures served in device-aware tiers—previews show a 2K map immediately while a 4K/8K map sharpens in the background, and exports load a 12K or 16K tier for their output size. Crisp close-up vector coastlines and borders come from locally bundled `world-atlas` 10m data loaded on demand, plus Fresnel atmospheric glow.
 - **Visited Country Highlighting**: Highlights each visited country as a glowing filled polygon using `world-atlas` 50m TopoJSON.
-- **Dynamic Camera & Flight Choreography**: Zooms in closely on each stop pause (displaying the city pill, leg distance, country flag, and optional month/year), holds a tight close-up across nearby car/train hops, zooms out to orbital altitude while tracking a 3D airliner along a progressively drawn great-circle trail, and pulls back for an outro summary.
+- **Dynamic Camera & Route Choreography**: Zooms in closely on each stop pause (displaying the city pill, leg distance, country flag, and optional month/year), holds a tight close-up across nearby car/train hops, zooms out to orbital altitude while tracking the selected vehicle along a progressively drawn great-circle trail, and pulls back for an outro summary.
 - **Per-Stop Travel Modes**: Planes, cars, or trains per stop, with an **All stops** switch and an apply-to-all option inside the picker; new stops inherit the previous stop's mode.
 - **Dynamic Video Duration**: Video length automatically scales to your route length and selected pace (**Snappy**, **Normal**, or **Cinematic**).
 - **Home City & Per-Stop Round Trips**: Set a home city to fly out from, then toggle round-trip back home on or off for each destination (for example Penang → Melbourne → Penang → Tokyo → Penang). Turn a stop's toggle off to continue straight from it to the next stop.
 - **Offline Location Autocomplete**: Bundled index of 224 countries and 1,649 major world cities—instant search with zero geocoding API keys.
 - **Client-Side 9:16 MP4 Export**: Deterministic frame-by-frame `1080×1920` or `1440×2560` H.264 `.mp4` encoding at 30 or 60 fps via WebCodecs (`VideoEncoder`) + `mp4-muxer`, with an automatic `MediaRecorder` fallback.
 - **Editable Ending Title**: The trip heading is an inline-editable field; whatever you type becomes the title card on your reel's ending scene and the trip label on each stop.
-- **Local Persistence & Shareable Links**: Trip title, stops, look, and pace auto-save to `localStorage` (`flyby-trip-v1`) and sync to the URL query string, so sharing the link prefills the same itinerary.
+- **Local Persistence & Shareable Links**: Trip title, stops, travel modes, look, and pace auto-save to `localStorage` (`flyby-trip-v1`) and sync to the URL query string, so sharing the link prefills the same itinerary and vehicles.
 
 ## Getting Started
 
@@ -46,8 +46,8 @@ pnpm fmt      # Format with Oxfmt
 
 Flyby is a client-side React + TypeScript + Three.js app built around a **deterministic timeline**:
 
-1. **Timeline Engine (`src/engine/timeline.ts`)** — Pure functions (`buildTimeline`, `evaluateTimeline`) compute great-circle paths, dynamic segment durations, camera zoom-in/zoom-out poses, and airplane transforms for any timestamp `t`.
-2. **3D Globe & 2D HUD (`src/engine/globeRenderer.ts`, `src/engine/hudRenderer.ts`)** — Three.js renders the Earth, visited-country highlight texture, progressive flight tubes, and 3D airliner; a proportional 2D Canvas layer composites crisp titles, stop pills, flags, and outro stats on top.
+1. **Timeline Engine (`src/engine/timeline.ts`)** — Pure functions (`buildTimeline`, `evaluateTimeline`) compute great-circle paths, dynamic segment durations, camera zoom-in/zoom-out poses, and vehicle transforms for any timestamp `t`.
+2. **3D Globe & 2D HUD (`src/engine/globeRenderer.ts`, `src/engine/hudRenderer.ts`)** — Three.js renders the Earth, visited-country highlight texture, progressive route tubes, and travel-mode vehicle; a proportional 2D Canvas layer composites crisp titles, stop pills, flags, and outro stats on top.
 3. **Offline MP4 Exporter (`src/engine/videoExporter.ts`)** — Steps the exact same renderer frame-by-frame at `1080×1920` or `1440×2560`, at a selectable 30 or 60 fps (default 30 fps), so exported videos never drop frames, regardless of device speed.
 4. **Studio UI (`src/components/*`, `src/store/useTripStore.ts`)** — Poster-style workspace with a compact route editor, live reel preview, and export controls, backed by Zustand with `localStorage` persistence.
 
