@@ -49,6 +49,35 @@ Flyby is a client-side React + TypeScript + Three.js app built around a **determ
 3. **Offline MP4 Exporter (`src/engine/videoExporter.ts`)** — Steps the exact same renderer frame-by-frame at `1080×1920` or `1440×2560`, at a selectable 30 or 60 fps (default 30 fps), so exported videos never drop frames, regardless of device speed.
 4. **Studio UI (`src/components/*`, `src/store/useTripStore.ts`)** — Poster-style workspace with a compact route editor, live reel preview, and export controls, backed by Zustand with `localStorage` persistence.
 
+## Sharing & agent links
+
+A trip can be shared as a URL (`/?trip=<base64url(JSON)>`) or as raw JSON. Opening a share link loads the full trip — title, stops, look, pace, and export settings — into the studio.
+
+```json
+{
+  "v": 1,
+  "title": "Iberian Summer",
+  "theme": "night",
+  "pace": "snappy",
+  "fps": 60,
+  "resolution": "1080p",
+  "stops": [
+    { "place": "Lisbon, Portugal", "month": 3, "year": 2026 },
+    { "place": "Seville, Spain" },
+    "country:jp"
+  ]
+}
+```
+
+- `place` accepts a label (`"Lisbon, Portugal"`), a name or alias when unambiguous, or an id (`"city:pt:lisbon"`, `"country:jp"`). Ambiguous names must include the country (for example `"Granada, Spain"` instead of `"Granada"`).
+- Stops can be plain place strings or objects with optional `month` (1–12) and `year`.
+- `title`, `theme`, `pace`, `fps`, and `resolution` are optional. `speedScale` overrides the pace preset (0.5–4).
+- `public/places.json` is the bundled place index (id, label, country, coordinates, aliases). Run `pnpm places` after changing `src/data/locations.ts`; the production build fails if the index is stale.
+- Opening a share link loads the trip into the studio and clears the link params from the address bar. Later edits stay in this browser's `localStorage`; use **Copy link** or **Share / import** to get a fresh `?trip=` link for the current trip.
+- Older `?stops=...&title=...&theme=...&speed=...` links still open and can be pasted into the import box. That format did not store pace, FPS, or resolution, so those settings use defaults.
+- In the app, **Share / import** copies the share link or JSON, or loads pasted JSON and links.
+- The **Copy the prompt** banner in the studio copies a self-contained prompt for ChatGPT, Claude, or other agents. Full docs, the spec table, and a worked example live at `/agents`; `public/llms.txt` is the plain-text entry point for AI clients, and `public/places.json` is the bundled place index.
+
 ## Browser Support
 
 - **MP4 Export (WebCodecs H.264)**: Chrome, Edge, Brave, Arc, and Safari 16.4+ (including iOS Safari).

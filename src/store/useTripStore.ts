@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 
 import { SAMPLE_STOPS } from "@/data/locations";
-import type { TripUrlState } from "@/store/tripUrl";
+import type { ResolvedTrip } from "@/trip/spec";
 import {
   clampSpeedScale,
   createStopId,
@@ -18,6 +18,8 @@ import type {
   ThemeMode,
   TripStop,
 } from "@/types";
+
+export const TRIP_STORAGE_KEY = "flyby-trip-v1";
 
 export interface TripStore {
   title: string;
@@ -40,7 +42,7 @@ export interface TripStore {
   setShowSafeZones: (show: boolean) => void;
   setExportResolution: (resolution: ExportResolution) => void;
   setExportFps: (fps: ExportFps) => void;
-  applyTripState: (trip: TripUrlState) => void;
+  applyTrip: (trip: ResolvedTrip) => void;
   loadSample: () => void;
   clearStops: () => void;
 }
@@ -173,13 +175,31 @@ export const useTripStore = create<TripStore>()(
       setExportResolution: (exportResolution) => set({ exportResolution }),
       setExportFps: (exportFps) => set({ exportFps }),
 
-      applyTripState: (trip) =>
+      applyTrip: (trip) =>
         set({
           title: trip.title,
-          stops: trip.stops,
+          stops: trip.stops.map(({ location, month, year, label }) => {
+            const stop: TripStop = {
+              id: createStopId(),
+              locationId: location.id,
+              name: label?.name ?? location.name,
+              country: label?.country ?? location.country,
+              countryCode: location.countryCode,
+              isoNumeric: location.isoNumeric,
+              flag: location.flag,
+              lat: location.lat,
+              lng: location.lng,
+              isCity: location.isCity,
+            };
+            if (month !== undefined) stop.month = month;
+            if (year !== undefined) stop.year = year;
+            return stop;
+          }),
           theme: trip.theme,
+          pace: trip.pace,
           speedScale: trip.speedScale,
-          pace: paceForSpeedScale(trip.speedScale) ?? "normal",
+          exportResolution: trip.exportResolution,
+          exportFps: trip.exportFps,
         }),
 
       loadSample: () =>
@@ -191,7 +211,7 @@ export const useTripStore = create<TripStore>()(
       clearStops: () => set({ stops: [] }),
     }),
     {
-      name: "flyby-trip-v1",
+      name: TRIP_STORAGE_KEY,
       storage: createJSONStorage(getStorage),
       // Server-rendered and first client-rendered markup must start from the same
       // default state; App rehydrates from localStorage in its mount ref callback.

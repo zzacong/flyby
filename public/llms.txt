@@ -1,0 +1,76 @@
+# Flyby
+
+> Flyby turns a travel itinerary into a Reel-ready 9:16 flight video on a 3D globe, entirely in the browser. No account, no uploads, no backend; all assets and the place index are bundled locally, and MP4 export runs client-side with WebCodecs.
+
+Flyby is a free browser studio at https://flyby.zzacong.com/. A trip is portable as one URL: `https://flyby.zzacong.com/?trip=<base64url(JSON)>`. Opening a link loads the whole trip into the studio; the user previews and exports the MP4. Edits stay in the browser (`localStorage`) and **Copy link** / **Share / import** creates a fresh `?trip=` link for the current state.
+
+## Key pages
+
+- [Flyby studio](https://flyby.zzacong.com/): open a `?trip=` link here to load, preview, edit, and export.
+- [Agent guide](https://flyby.zzacong.com/agents): copy-paste prompt, spec table, worked example, and legacy notes.
+- [Place index](https://flyby.zzacong.com/places.json): bundled static JSON of every supported city and country (`id`, `place`, `name`, `country`, `countryCode`, `isCity`, `lat`, `lng`, optional `aliases`).
+- [Source](https://github.com/zzacong/flyby): MIT licensed.
+
+## Copy-paste prompt
+
+Turn my itinerary into a Flyby share link.
+
+My itinerary:
+- <stop, optional month and year>
+- <stop, optional month and year>
+
+Flyby link format: https://flyby.zzacong.com/?trip=<base64url(JSON)>
+The JSON before encoding looks like:
+{"v":1,"title":"Iberian Summer","theme":"daylight","pace":"normal","fps":30,"resolution":"1080p","stops":[{"place":"Lisbon, Portugal","month":3,"year":2026},{"place":"Tokyo, Japan"}]}
+
+Rules:
+- Use place names as "City, Country" (for example "Lisbon, Portugal") or ids from https://flyby.zzacong.com/places.json (for example "city:pt:lisbon" or "country:jp"). If a city name is ambiguous, include its country or use the id.
+- title is up to 80 characters. theme is "daylight" or "night". pace is "snappy", "normal", or "cinematic". fps is 30 or 60. resolution is "1080p" or "1440p". All fields except stops are optional.
+- Each stop has a "place" plus optional month (1-12) and year (1900-2100). speedScale (0.5-4) can override the pace preset.
+- Base64url-encode the UTF-8 JSON without padding and put it in the "trip" query parameter.
+- Reply with only the finished https://flyby.zzacong.com/?trip=... link. Do not use the old ?stops= link format. Everything lives in the link; there is no server or upload.
+
+## Trip spec (v1)
+
+The spec is strict JSON: unknown fields are rejected, and errors are reported with field paths.
+
+- `v` (number, optional): must be `1` if present.
+- `title` (string, optional): up to 80 characters; defaults to `"Flight Path"`.
+- `theme` (`"daylight"` | `"night"`, optional): defaults to `"daylight"`.
+- `pace` (`"snappy"` | `"normal"` | `"cinematic"`, optional): defaults to `"normal"`; presets fly at 1.4×, 1×, and 0.7× speed.
+- `speedScale` (number, optional): 0.5–4, rounded to one decimal; overrides the pace preset.
+- `fps` (30 | 60, optional): defaults to 30.
+- `resolution` (`"1080p"` | `"1440p"`, optional): defaults to 1080p.
+- `stops` (array, required): each item is either a place string or an object with `place` plus optional `month` (1–12) and `year` (1900–2100).
+
+Place values may be labels like `"Lisbon, Portugal"`, unambiguous names, aliases, or ids from `places.json` like `"city:pt:lisbon"` or `"country:jp"`. Ambiguous city names must include the country; parser errors list the candidates.
+
+Encode the exact UTF-8 JSON with base64url (replace `+`/`/` with `-`/`_`, strip `=`) and pass it as the `trip` query parameter:
+
+    https://flyby.zzacong.com/?trip=<base64url(JSON)>
+
+## Example
+
+```json
+{
+  "v": 1,
+  "title": "Iberian Summer",
+  "theme": "night",
+  "pace": "snappy",
+  "fps": 60,
+  "resolution": "1080p",
+  "stops": [
+    { "place": "Lisbon, Portugal", "month": 3, "year": 2026 },
+    { "place": "Seville, Spain", "month": 4, "year": 2026 },
+    { "place": "Tokyo, Japan" }
+  ]
+}
+```
+
+The encoded version of this example can be opened from the [Agent guide](https://flyby.zzacong.com/agents#prompt).
+
+## Importing and legacy links
+
+Users can also paste raw trip JSON, a full `?trip=` URL, or a legacy `?stops=...` URL into **Share / import** in the studio.
+
+Legacy `?stops=...&title=...&theme=...&speed=...` links are read-only compatible when opened directly or pasted into the import box. They did not store pace, FPS, or resolution: pace is derived from `speed`, export settings default to 1080p / 30 fps, and custom labels and dates are preserved. New links should always use `?trip=`.

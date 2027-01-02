@@ -75,6 +75,11 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* Keep the sky background while App resolves a share link or saved draft. */
+  html.trip-link-booting body {
+    visibility: hidden;
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;

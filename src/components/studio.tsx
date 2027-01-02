@@ -30,6 +30,7 @@ export interface StudioModel {
   onExport: () => void;
   onCancelExport: () => void;
   onSelectStop: (index: number) => void;
+  onOpenTransfer: () => void;
 }
 
 export function formatClock(seconds: number): string {
