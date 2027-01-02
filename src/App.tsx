@@ -125,6 +125,7 @@ export default function App() {
       exportedUrlRef.current = null;
     }
     setExportedVideo(null);
+    previewControlRef.current?.restore();
   }, []);
 
   const handleRootRef = useCallback(
@@ -251,6 +252,7 @@ export default function App() {
       setExportPercent(Math.min(100, Math.max(0, Math.round(info.progress * 100))));
     };
 
+    let deferPreviewRestore = false;
     try {
       // Free the preview's WebGL context and Earth texture before allocating the
       // export renderer; keeping both alive exhausts iOS Safari's memory budget.
@@ -281,6 +283,9 @@ export default function App() {
       });
       if (controller.signal.aborted) return;
       if (device.platform) {
+        // Keep the preview GPU-memory-free while the mobile result sheet is open;
+        // sharing or saving can briefly hold both the video blob and a loaded globe.
+        deferPreviewRestore = true;
         const url = URL.createObjectURL(result.blob);
         if (exportedUrlRef.current) URL.revokeObjectURL(exportedUrlRef.current);
         exportedUrlRef.current = url;
@@ -309,7 +314,7 @@ export default function App() {
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
-      previewControlRef.current?.restore();
+      if (!deferPreviewRestore) previewControlRef.current?.restore();
       setExportPercent(null);
     }
   }, [device.inAppBrowser, device.platform, showToast]);
