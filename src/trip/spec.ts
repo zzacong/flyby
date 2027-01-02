@@ -390,14 +390,13 @@ function tripFromLegacySearch(search: string): TripSpecResult | null {
       exportResolution: "1080p",
       exportFps: 30,
       home: null,
-      stops: legacy.stops.map(({ location, name, country, month, year, transport }) => ({
+      stops: legacy.stops.map(({ location, name, country, month, year }) => ({
         location,
         ...(name !== location.name || country !== location.country
           ? { label: { name, country } }
           : {}),
         ...(month !== undefined ? { month } : {}),
         ...(year !== undefined ? { year } : {}),
-        ...(transport !== undefined ? { transport } : {}),
       })),
     },
     warnings: [],

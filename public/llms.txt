@@ -75,4 +75,4 @@ The encoded version of this example can be opened from the [Agent guide](https:/
 
 Users can also paste raw trip JSON, a full `?trip=` URL, or a legacy `?stops=...` URL into **Share / import** in the studio.
 
-Legacy `?stops=...&title=...&theme=...&speed=...` links (including optional `modes=plane,car,train` travel modes) are read-only compatible when opened directly or pasted into the import box. They did not store pace, FPS, or resolution: pace is derived from `speed`, export settings default to 1080p / 30 fps, and custom labels and dates are preserved. New links should always use `?trip=`.
+Legacy `?stops=...&title=...&theme=...&speed=...` links are read-only compatible when opened directly or pasted into the import box. They did not store pace, FPS, or resolution: pace is derived from `speed`, export settings default to 1080p / 30 fps, and custom labels and dates are preserved. New links should always use `?trip=`.
