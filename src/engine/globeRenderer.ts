@@ -288,7 +288,6 @@ interface DetailPolygon {
   minLat: number;
   maxLng: number;
   maxLat: number;
-  isoNumeric: string | null;
 }
 
 let localDetailPolygons: DetailPolygon[] | null = null;
@@ -300,7 +299,6 @@ function toDetailPolygons(collection: CountryFeatureCollection): DetailPolygon[]
   for (const country of collection.features) {
     const geometry = country.geometry;
     if (!geometry) continue;
-    const isoNumeric = normalizeIsoNumeric(country.id);
     const polygonCoordinates =
       geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
     for (const polygonCoordinatesRings of polygonCoordinates) {
@@ -341,7 +339,7 @@ function toDetailPolygons(collection: CountryFeatureCollection): DetailPolygon[]
         if (rMaxLat > maxLat) maxLat = rMaxLat;
       }
       if (rings.length === 0) continue;
-      polygons.push({ rings, minLng, minLat, maxLng, maxLat, isoNumeric });
+      polygons.push({ rings, minLng, minLat, maxLng, maxLat });
     }
   }
   return polygons;
@@ -423,7 +421,6 @@ function drawLocalDetailCanvas(
   canvas: HTMLCanvasElement,
   centerLng: number,
   centerLat: number,
-  highlightedIsos: ReadonlySet<string>,
 ): boolean {
   const size = canvas.width;
   const minLng = centerLng - LOCAL_DETAIL_HALF_SPAN_DEG;
@@ -461,31 +458,8 @@ function drawLocalDetailCanvas(
   }
   ctx.fill("evenodd");
 
-  // Blue channel marks visited countries so close-ups can tint them crisply
-  // with the 10m vector tile instead of the coarse global highlight canvas.
-  ctx.globalCompositeOperation = "lighter";
-  if (highlightedIsos.size > 0) {
-    ctx.fillStyle = "rgb(0, 0, 255)";
-    ctx.beginPath();
-    for (const polygon of visible) {
-      if (!polygon.isoNumeric || !highlightedIsos.has(polygon.isoNumeric)) continue;
-      for (const ring of polygon.rings) {
-        traceDetailRing(
-          ctx,
-          ring,
-          minLng,
-          maxLat,
-          size,
-          LOCAL_DETAIL_SPAN_DEG,
-          LOCAL_DETAIL_SPAN_DEG,
-          centerLng,
-        );
-      }
-    }
-    ctx.fill("evenodd");
-  }
-
   // Add borders in the green channel so land coverage (red) stays intact.
+  ctx.globalCompositeOperation = "lighter";
   ctx.strokeStyle = "rgb(0, 255, 0)";
   ctx.lineWidth = Math.max(1.4, size / 1100);
   ctx.lineJoin = "round";
@@ -1074,7 +1048,6 @@ void main() {
   float ocean = earthOceanMask(day);
   float grain = 0.0;
   float localBorder = 0.0;
-  float localHighlight = 0.0;
   if (detailAmount > 0.001) {
     vec3 surfaceDir = normalize(vWorldPosition);
     grain = earthDetailNoise(surfaceDir) - 0.5;
@@ -1095,7 +1068,6 @@ void main() {
         float localWeight = localAmount * edge;
         ocean = mix(ocean, 1.0 - max(local.r, local.g), localWeight);
         localBorder = local.g * localWeight;
-        localHighlight = local.b * localWeight;
       }
     }
   }
@@ -1113,7 +1085,6 @@ void main() {
   sea *= (0.9 + 0.18 * smoothstep(0.001, 0.03, luma)) * (1.0 + grain * (0.3 * detailAmount));
 
   vec3 albedo = mix(land, sea, ocean);
-  albedo = mix(albedo, vec3(0.984, 0.749, 0.141), localHighlight * 0.24);
   albedo = mix(albedo, vec3(1.0, 0.94, 0.8), localBorder * 0.3);
 
   vec3 N = normalize(vWorldNormal);
@@ -1167,7 +1138,6 @@ void main() {
   float nightLuma = max(dot(night, LUMA_WEIGHTS), 1e-4);
   float grain = 0.0;
   float localBorder = 0.0;
-  float localHighlight = 0.0;
   // Black Marble's unlit land is as blue as its water, so classify using the
   // country-polygon land mask while keeping bathymetry from the texture.
   float rawLandMask = texture2D(uLandMask, vUv).r;
@@ -1194,7 +1164,6 @@ void main() {
         float localWeight = localAmount * edge;
         ocean = mix(ocean, 1.0 - max(local.r, local.g), localWeight);
         localBorder = local.g * localWeight;
-        localHighlight = local.b * localWeight;
       }
     }
   }
@@ -1218,7 +1187,6 @@ void main() {
   float directional = 0.72 + 0.36 * clamp(dot(N, L) * 0.78 + 0.36, 0.0, 1.0);
 
   vec3 base = mix(land, sea, ocean);
-  base = mix(base, vec3(0.722, 0.42, 0.263), localHighlight * 0.32);
   base = mix(base, vec3(0.45, 0.58, 0.82), localBorder * 0.26);
   vec3 color = base * volume * directional;
 
@@ -1746,12 +1714,10 @@ export class GlobeRenderer {
   private localDetailCenterLng = Number.NaN;
   private localDetailReady = false;
   private localDetailRequested = false;
-  private localDetailHighlightKey = "";
   private lastCameraLat = Number.NaN;
   private lastCameraLng = Number.NaN;
   private lastCameraDistance = 2.5;
   private lastLocalAmount = 0;
-  private lastVisitedIsoNumerics: readonly string[] = [];
 
   constructor(options: {
     canvas?: HTMLCanvasElement;
@@ -3208,20 +3174,13 @@ export class GlobeRenderer {
     this.lastCameraLng = frame.cameraLng;
     this.lastCameraDistance = distance;
     this.lastLocalAmount = localAmount;
-    this.lastVisitedIsoNumerics = frame.visitedIsoNumerics;
-    this.updateLocalDetailTile(
-      frame.cameraLat,
-      frame.cameraLng,
-      distance,
-      localAmount,
-      frame.visitedIsoNumerics,
-    );
+    this.updateLocalDetailTile(frame.cameraLat, frame.cameraLng, distance, localAmount);
     this.dayUniforms.uDetailAmount.value = detail;
     this.nightUniforms.uDetailAmount.value = detail;
     this.dayUniforms.uLocalAmount.value = localAmount;
     this.nightUniforms.uLocalAmount.value = localAmount;
-    // The coarse highlight canvases fade out during close-ups; the local
-    // vector tile paints visited-country tint crisply in its blue channel.
+    // The country-highlight canvases are coarse global overlays; fade them out
+    // during close-ups so the high-resolution map stays crisp and legible.
     const highlightFade = 1 - detail;
     this.highlightMesh.material.opacity = highlightFade;
     this.highlightMesh.visible = highlightFade > 0.001;
@@ -3244,20 +3203,9 @@ export class GlobeRenderer {
     cameraLng: number,
     cameraDistance: number,
     localAmount: number,
-    visitedIsoNumerics: readonly string[],
   ): void {
     if (localAmount <= 0.02) return;
     if (!Number.isFinite(cameraLat) || !Number.isFinite(cameraLng)) return;
-    const highlightedIsos = new Set<string>();
-    for (const isoNumeric of visitedIsoNumerics) {
-      const key = normalizeIsoNumeric(isoNumeric);
-      if (key) highlightedIsos.add(key);
-    }
-    const highlightKey = [...highlightedIsos].sort().join(",");
-    if (highlightKey !== this.localDetailHighlightKey) {
-      this.localDetailHighlightKey = highlightKey;
-      this.localDetailReady = false;
-    }
     if (!getLocalDetailPolygons()) this.requestLocalDetail();
     if (Math.abs(cameraLat) > 76) {
       this.localDetailBounds.set(0, 0, 0, 0);
@@ -3299,7 +3247,7 @@ export class GlobeRenderer {
       this.nightUniforms.uLocalMap.value = texture;
       previous.dispose();
     }
-    if (!drawLocalDetailCanvas(canvas, centerLng, cameraLat, highlightedIsos)) {
+    if (!drawLocalDetailCanvas(canvas, centerLng, cameraLat)) {
       this.localDetailBounds.set(0, 0, 0, 0);
       this.localDetailReady = false;
       return;
@@ -3329,7 +3277,6 @@ export class GlobeRenderer {
         this.lastCameraLng,
         this.lastCameraDistance,
         this.lastLocalAmount,
-        this.lastVisitedIsoNumerics,
       );
       this.refreshAfterTextureChange();
     });
